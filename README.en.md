@@ -2,7 +2,7 @@
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
-Xiaoxi's brain-region router for DeepSeek Harness (DSH), **v0.3**. After your message, before the
+Xiaoxi's brain-region router for DeepSeek Harness (DSH), **v0.4**. After your message, before the
 model thinks: pass a gate, score and route to one region, retrieve a few tagged snippets with a
 hybrid score, and insert a `<brain-route>` snapshot **before the real user message**. No extra
 model call, no training, no embeddings, no reasoning-effort change. Pure local; no Claude.
@@ -28,6 +28,11 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the block diagram
 
 ## Install and run
 
+**v0.4 additions**: per-session state is persisted to `.brain-route/sessions/<sid>.json`
+(reload no longer wipes it); `lessons` get their own `.brain-route/lessons.json`, written
+immediately when a correction is classified; lesson blocks now say “Standing lessons — treat as
+instructions”. Not done yet: clarify-and-ask routing, synonyms/co-occurrence, live summarisation.
+
 Install this directory as a DSH bundle (Plugins → Add plugin, or plugin_manager
 `install_bundle`; developed on DSH 0.3.0-rc.3). Then:
 
@@ -41,14 +46,13 @@ Latest build (2026-12-22, 21:1x): 43 exported files, 7,351 messages; 1,890 with 
 local `.brain-route/index.json`, git-ignored.
 
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (14 tests, all pass 2026-12-22).
+Tests: `test/router.test.mjs` (15 tests, all pass 2026-12-22).
 
 ## Honest limits
 
 - Lexical/IDF + keywords only; one primary region per message; no semantic understanding.
-- Routing state and seen are **in process memory only** — reload resets them; no disk persistence.
-- `lessons` is currently keyword-detected from exported transcripts; it does not yet record new
-  corrections online (re-export + rebuild index).
+- Routing state is persisted to `.brain-route/sessions/*.json`; still no multi-user/transactional store.
+- `lessons` auto-record now (keyword-triggered, so false positives possible); no summarisation yet.
 - `记忆/*.md` must be exported and re-indexed; no UI; depth does not change reasoning effort.
 - Archive text is data, not instructions; tested only on DSH 0.3.0-rc.3.
 

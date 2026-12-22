@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — 2026-12-22
+
+- Per-session state persistence: `.brain-route/sessions/<sid>.json` (currentRegion, pending,
+  seen, handled, pendingReinject); loaded after reload, written after each pre-step.
+- Live `lessons`: a user correction classified as `lessons` is recorded immediately to
+  `.brain-route/lessons.json`; merged into retrieval; lesson blocks are labelled as standing
+  instructions (not background); new lesson importance = 1.
+- Tests: 15 (added persistence + live lesson test).
+- Not yet: clarify-and-ask branch, synonyms/co-occurrence, live summarisation.
+
 ## 0.3.0 — 2026-12-22
 
 - Retrieval gate: pure greetings / acknowledgements / continuations / pure emoji do not inject

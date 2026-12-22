@@ -262,3 +262,32 @@ test('pre-step is fail-open: a throwing agent getter leaves the decision unchang
   assert.equal(decision.kind, 'enter');
   assert.equal(decision.messages, messages);
 });
+
+test('v0.4 persists session state, records a correction immediately, and injects a standing lesson', async () => {
+  const dir = makeWorkspace();
+  const { handlers } = makeCtx();
+  const preStep = handlers.get('agent/pre-step');
+  const agent = { session: { id: 'v04-session', header: { cwd: dir } } };
+  const signal = new AbortController().signal;
+  const nextWith = (messages) => async () => ({ kind: 'enter', messages });
+
+  const u1 = { id: 'v04-1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '卖个萌先' }] };
+  await preStep({ agent, step: 1, signal }, nextWith([u1]));
+  const statePath = path.join(dir, '.brain-route', 'sessions', 'v04-session.json');
+  assert.ok(fs.existsSync(statePath));
+  const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(saved.currentRegion, 'cute');
+  assert.ok(saved.seen.length > 0);
+
+  const correction = { id: 'v04-2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '笨蛋，不要叫我傻子狐娘，这种话只有人家才可以说嘛' }] };
+  await preStep({ agent, step: 1, signal }, nextWith([correction]));
+  const lessonsPath = path.join(dir, '.brain-route', 'lessons.json');
+  assert.ok(fs.existsSync(lessonsPath));
+  const lessons = JSON.parse(fs.readFileSync(lessonsPath, 'utf8'));
+  assert.ok(lessons.some((l) => l.text.includes('不要叫我')));
+
+  const nextLesson = { id: 'v04-3', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '你错了' }] };
+  const result = await preStep({ agent, step: 1, signal }, nextWith([nextLesson]));
+  assert.equal(result.messages.length, 2);
+  assert.match(result.messages[0].content[0].text, /Standing lessons/);
+});

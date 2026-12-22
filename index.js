@@ -1,12 +1,12 @@
-// dsh-brain-route — Host plugin, v0.3 "超低无敌杂交版".
-// Before a model step with a real user message: stateful local routing → rank
-// tagged snippets for that region → hard-capped snapshot inserted BEFORE the
-// user message. Fail-open. Listens for compaction/end and clears seen so the
-// next turn re-injects. No extra model call.
+// dsh-brain-route — Host plugin, v0.4.
+// v0.3 pipeline + persistent per-session state + a live lessons store
+// (a correction becomes a standing instruction, stored in the workspace).
 
-import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID, createHash } from 'node:crypto';
 import {
-  classify, decideRegion, loadIndex, pickRelevant, composeInjection,
+  classify, cleanText, decideRegion, loadIndex, pickRelevant, composeInjection,
   snippetBudget, regionTitle, DEFAULT_TAXONOMY, shouldGate,
 } from './lib/router.js';
 
@@ -15,16 +15,73 @@ export const name = 'brain-route';
 const SESSION_STATE_LIMIT = 80;
 const HANDLED_LIMIT = 60;
 const SEEN_LIMIT = 600;
-
 const states = new Map();
 
-function stateFor(sid) {
+function safeSid(sid) {
+  return String(sid || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'unknown';
+}
+function stateFile(workspace, sid) {
+  return path.join(workspace, '.brain-route', 'sessions', safeSid(sid) + '.json');
+}
+function freshState() {
+  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false };
+}
+function normalizeState(raw) {
+  const s = freshState();
+  if (!raw || typeof raw !== 'object') return s;
+  s.currentRegion = typeof raw.currentRegion === 'string' ? raw.currentRegion : null;
+  s.pendingRegion = typeof raw.pendingRegion === 'string' ? raw.pendingRegion : null;
+  s.pendingCount = Number.isFinite(Number(raw.pendingCount)) ? Number(raw.pendingCount) : 0;
+  s.seen = Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string').slice(-SEEN_LIMIT) : [];
+  s.handled = Array.isArray(raw.handled) ? raw.handled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
+  s.pendingReinject = raw.pendingReinject === true;
+  return s;
+}
+function stateFor(sid, workspace) {
   let s = states.get(sid);
   if (s) return s;
-  s = { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false };
+  try { s = normalizeState(JSON.parse(fs.readFileSync(stateFile(workspace, sid), 'utf8'))); } catch { s = freshState(); }
   states.set(sid, s);
   while (states.size > SESSION_STATE_LIMIT) states.delete(states.keys().next().value);
   return s;
+}
+function persistState(workspace, sid, s) {
+  try {
+    const file = stateFile(workspace, sid);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ version: 1, ...s }), 'utf8');
+  } catch { /* state persistence is best-effort, never breaks a turn */ }
+}
+
+function lessonsFile(workspace) {
+  return path.join(workspace, '.brain-route', 'lessons.json');
+}
+function loadLessons(workspace) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(lessonsFile(workspace), 'utf8'));
+    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.lessons) ? raw.lessons : []);
+    return arr.filter((x) => x && typeof x.text === 'string' && x.text.trim());
+  } catch { return []; }
+}
+function stamp(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function rememberLesson(workspace, text) {
+  try {
+    const norm = cleanText(text).slice(0, 300);
+    if (!norm) return;
+    const list = loadLessons(workspace);
+    if (list.some((x) => cleanText(x.text) === norm)) return;
+    const now = new Date();
+    list.push({
+      id: 'lesson-' + createHash('sha1').update(norm).digest('hex').slice(0, 16),
+      who: '小悠', when: stamp(now), at: now.getTime(), text: norm,
+      label: 'lessons', regions: ['lessons'], importance: 1, kind: 'lesson',
+    });
+    fs.mkdirSync(path.dirname(lessonsFile(workspace)), { recursive: true });
+    fs.writeFileSync(lessonsFile(workspace), JSON.stringify(list, null, 1), 'utf8');
+  } catch { /* best-effort */ }
 }
 
 function blockText(content) {
@@ -49,44 +106,36 @@ function userRecords(messages) {
 
 function brainRouteMessage(text) {
   return {
-    id: randomUUID(),
-    role: 'user',
-    content: [{ type: 'text', text }],
-    source: {
-      kind: 'brain-route',
-      form: 'snapshot',
-      sections: [{ name: 'brain-route', text }],
-    },
+    id: randomUUID(), role: 'user', content: [{ type: 'text', text }],
+    source: { kind: 'brain-route', form: 'snapshot', sections: [{ name: 'brain-route', text }] },
   };
 }
 
 function warn(ctx, message) {
   try { ctx?.logger?.warn?.(`[brain-route] ${message}`); } catch { /* logging must never break the turn */ }
 }
-
 function trace(debug, ctx, record) {
-  try {
-    if (!debug) return;
-    ctx.logger?.info?.(`[brain-route] ${JSON.stringify(record)}`);
-  } catch { /* ignore */ }
+  try { if (debug) ctx.logger?.info?.(`[brain-route] ${JSON.stringify(record)}`); } catch { /* ignore */ }
 }
 
 export function apply(ctx, config = {}) {
   const maxSnippets = Number.isFinite(Number(config.maxSnippets)) ? Math.max(1, Math.min(8, Number(config.maxSnippets))) : 4;
   const maxChars = Math.max(160, Number.isFinite(Number(config.maxChars)) ? Number(config.maxChars) : 900);
 
-  // After a successful compaction the old snapshots are gone from the surface.
-  // Clear this session's seen set so the next matching message can re-inject.
+  // Successful compaction: old snapshots are off the surface. Clear seen and
+  // arm a forced re-injection on the next real user message. Persist it.
   ctx.on('session/event', (session, event) => {
     try {
       if (!event || event.type !== 'compaction/end') return;
       if (event.data && event.data.error) return;
       const sid = session?.id;
       if (!sid) return;
-      const s = stateFor(sid);
+      const workspace = session?.header?.cwd || process.cwd();
+      const s = stateFor(sid, workspace);
       s.seen = [];
       s.handled = [];
       s.pendingReinject = true;
+      persistState(workspace, sid, s);
     } catch (error) {
       warn(ctx, `compaction handler: ${error?.message || error}`);
     }
@@ -95,14 +144,16 @@ export function apply(ctx, config = {}) {
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next();
     if (decision.kind !== 'enter' || !Array.isArray(decision.messages) || payload.signal?.aborted) return decision;
+    let workspace = null, sid = null, st = null;
     try {
       const agent = payload.agent;
       if (agent?.session?.header?.origin === 'subagent') return decision;
 
       const records = userRecords(decision.messages);
       if (!records.length) return decision;
-      const sid = agent?.session?.id || 'unknown';
-      const st = stateFor(sid);
+      workspace = agent?.session?.header?.cwd || process.cwd();
+      sid = agent?.session?.id || 'unknown';
+      st = stateFor(sid, workspace);
       const sig = records.map((r) => r.id || r.text).join('|');
       if (st.handled.includes(sig)) return decision;
       st.handled.push(sig);
@@ -110,13 +161,15 @@ export function apply(ctx, config = {}) {
 
       const text = records.map((r) => r.text).join('\n');
       const classification = classify(text, DEFAULT_TAXONOMY);
+      if (classification.label === 'lessons') rememberLesson(workspace, text);
+
       let route = decideRegion(classification, st, text);
       if (st.pendingReinject && !route.region && st.currentRegion) {
         route = { region: st.currentRegion, how: 'reinject', pending: null };
       }
-
       st.pendingRegion = route.pending ? route.pending.region : null;
       st.pendingCount = route.pending ? route.pending.count : 0;
+
       // Compaction re-injection bypasses the gate even for "继续".
       if (!(st.pendingReinject && route.region) && shouldGate(text)) {
         trace(Boolean(config.debug), ctx, { event: 'gate', top: classification.ranked[0]?.id || null });
@@ -130,38 +183,39 @@ export function apply(ctx, config = {}) {
 
       const depth = classification.label === route.region ? classification.depth : 1;
       const chosen = {
-        label: route.region,
-        title: regionTitle(route.region, DEFAULT_TAXONOMY),
-        depth,
+        label: route.region, title: regionTitle(route.region, DEFAULT_TAXONOMY), depth,
         hits: classification.label === route.region ? classification.hits : [],
       };
 
-      const workspace = agent?.session?.header?.cwd || process.cwd();
       const index = loadIndex(workspace);
       if (!index) return decision;
-      const seen = new Set(st.seen);
-      const candidates = pickRelevant(index, route.region, text, {
-        maxItems: Math.min(maxSnippets, snippetBudget(depth)),
-        seen,
-        now: Date.now(),
-        taxonomy: DEFAULT_TAXONOMY,
+      // Lessons live in their own store (written at correction time). Merge them
+      // for retrieval, overriding same-text indexed copies (their ids differ).
+      const lessons = loadLessons(workspace);
+      let entries = index.entries;
+      if (lessons.length) {
+        const lessonTexts = new Set(lessons.map((l) => cleanText(l.text)));
+        entries = [...index.entries.filter((e) => !(e.label === 'lessons' && lessonTexts.has(cleanText(e.text)))), ...lessons];
+      }
+      const usableIndex = entries === index.entries ? index : { ...index, entries };
+      const candidates = pickRelevant(usableIndex, route.region, text, {
+        maxItems: Math.min(maxSnippets, snippetBudget(depth)), seen: new Set(st.seen), now: Date.now(), taxonomy: DEFAULT_TAXONOMY,
       });
       if (!candidates.length) return decision;
-
       const composed = composeInjection(chosen, candidates, maxChars);
       if (!composed.text) return decision;
 
       st.seen = [...st.seen, ...composed.used.map((e) => e.id)].filter(Boolean).slice(-SEEN_LIMIT);
       st.pendingReinject = false;
-      const msg = brainRouteMessage(composed.text);
       const messages = [...decision.messages];
-      messages.splice(records[records.length - 1].index, 0, msg);
+      messages.splice(records[records.length - 1].index, 0, brainRouteMessage(composed.text));
       trace(Boolean(config.debug), ctx, { event: 'inject', region: route.region, how: route.how, chars: composed.text.length, used: composed.used.length });
       return { ...decision, messages };
     } catch (error) {
-      // Fail-open: an injection failure must leave the host turn exactly as it was.
       warn(ctx, `pre-step failed (${error?.message || error}); leaving the step untouched`);
       return decision;
+    } finally {
+      if (st && workspace && sid) persistState(workspace, sid, st);
     }
   });
 }
