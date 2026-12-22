@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 — 2026-12-22
+
+- Clarify-and-ask: ambiguous `pending-switch` injects a short `route: unclear` snapshot with
+  candidates 1/2; the next reply (`1`/`2`, a region id, or its title) becomes `user-choice`
+  for the following injection. Stores `awaitChoice` in persisted session state.
+- Alias table + local co-occurrence: `ALIAS_GROUPS` expands common synonyms; `build-index`
+  now builds a `cooccur` neighbor table (3,454 terms) used only to expand retrieval tokens.
+- Rebuilt index: 2,043 primary-labeled entries (cute 244, work 1,086, memory 145, budget 107,
+  daily 252, lessons 209; other 5,308). Tests: 18.
+- Still not done: live summarisation, UI, embeddings.
+
 ## 0.4.0 — 2026-12-22
 
 - Per-session state persistence: `.brain-route/sessions/<sid>.json` (currentRegion, pending,

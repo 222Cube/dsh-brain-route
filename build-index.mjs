@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { classify, cleanText, ROUTER_TUNING } from './lib/router.js';
+import { classify, cleanText, ROUTER_TUNING, buildCooccur } from './lib/router.js';
 
 function importanceOf(text) {
   if (/(决定|约定|定稿|结论|记住|别忘了|以后|下次|一定|必须|不要|最重要)/.test(text)) return 0.9;
@@ -76,6 +76,7 @@ export function buildIndex(workspace, outFile = path.join(workspace, '.brain-rou
     labelCounts,
     entries,
   };
+  index.cooccur = buildCooccur(entries);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, JSON.stringify(index), 'utf8');
   return { index, files: files.length, skipped };
@@ -92,6 +93,7 @@ function main() {
   console.log(`brain-route index: ${outFile}`);
   console.log(`files ${files} | messages ${index.totalMessages} | tagged ${index.taggedMessages} | skipped ${skipped}`);
   console.log('labels', JSON.stringify(index.labelCounts));
+  console.log('cooccur terms', Object.keys(index.cooccur || {}).length);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

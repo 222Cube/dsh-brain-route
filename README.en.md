@@ -2,7 +2,7 @@
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
-Xiaoxi's brain-region router for DeepSeek Harness (DSH), **v0.4**. After your message, before the
+Xiaoxi's brain-region router for DeepSeek Harness (DSH), **v0.5**. After your message, before the
 model thinks: pass a gate, score and route to one region, retrieve a few tagged snippets with a
 hybrid score, and insert a `<brain-route>` snapshot **before the real user message**. No extra
 model call, no training, no embeddings, no reasoning-effort change. Pure local; no Claude.
@@ -31,7 +31,13 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the block diagram
 **v0.4 additions**: per-session state is persisted to `.brain-route/sessions/<sid>.json`
 (reload no longer wipes it); `lessons` get their own `.brain-route/lessons.json`, written
 immediately when a correction is classified; lesson blocks now say “Standing lessons — treat as
-instructions”. Not done yet: clarify-and-ask routing, synonyms/co-occurrence, live summarisation.
+instructions”.
+
+**v0.5 additions**: **clarify-and-ask** — an ambiguous pending-switch injects a short
+`route: unclear` snapshot with candidates 1/2; replying `1`/`2` or a region name records the
+choice. **Alias/co-occurrence** — a small alias table plus a local `cooccur` table built by
+`build-index` (3,454 terms) expand retrieval tokens; still no runtime dependencies.
+Not yet: live summarisation, UI, embeddings.
 
 Install this directory as a DSH bundle (Plugins → Add plugin, or plugin_manager
 `install_bundle`; developed on DSH 0.3.0-rc.3). Then:
@@ -41,16 +47,16 @@ node .\记忆\导出.mjs
 node <plugin-dir>\build-index.mjs --workspace .
 ```
 
-Latest build (2026-12-22, 21:1x): 43 exported files, 7,351 messages; 1,890 with a primary region
-(cute 248, work 883, memory 127, budget 120, daily 293, lessons 219; other 5,461). Index ≈1 MB,
+Latest build (2026-12-22, 21:5x): 43 exported files, 7,351 messages; 2,043 with a primary region
+(cute 244, work 1,086, memory 145, budget 107, daily 252, lessons 209; other 5,308). Index ≈1 MB,
 local `.brain-route/index.json`, git-ignored.
 
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (15 tests, all pass 2026-12-22).
+Tests: `test/router.test.mjs` (18 tests, all pass 2026-12-22).
 
 ## Honest limits
 
-- Lexical/IDF + keywords only; one primary region per message; no semantic understanding.
+- Lexical/IDF + keywords + small aliases/co-occurrence; one primary region; no semantic understanding.
 - Routing state is persisted to `.brain-route/sessions/*.json`; still no multi-user/transactional store.
 - `lessons` auto-record now (keyword-triggered, so false positives possible); no summarisation yet.
 - `记忆/*.md` must be exported and re-indexed; no UI; depth does not change reasoning effort.

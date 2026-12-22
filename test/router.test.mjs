@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   classify, cleanText, tokenize, decideRegion, pickRelevant, composeInjection,
   renderInjection, snippetBudget, loadIndex, shouldGate, halfLifeDaysFor,
+  clarifyCandidates, parseChoice, renderClarify, expandAliases, buildCooccur,
 } from '../lib/router.js';
 import { buildIndex } from '../build-index.mjs';
 import { apply } from '../index.js';
@@ -55,6 +56,23 @@ test('region half-lives differ (budget 7d, cute 30d, memory 180d, lessons 3650d)
 test('a correction goes to lessons with high importance', () => {
   const c = classify('笨蛋，不要叫我傻子狐娘，这种话只有人家才可以说嘛');
   assert.equal(c.label, 'lessons');
+});
+
+test('v0.5 alias expansion helps a synonym route; co-occurrence is generated locally', () => {
+  assert.equal(classify('这个怎么瘦身').label, 'work');
+  assert.ok(expandAliases('省token').includes('视频'));
+  const co = buildCooccur(Array.from({ length: 5 }, () => ({ text: '测试 通过' })));
+  assert.deepEqual(co['测试'][0], ['通过', 5]);
+});
+
+test('v0.5 clarify candidates/choice parsing', () => {
+  const cls = { ranked: [{ id: 'work', score: 0.7, hits: ['x'] }, { id: 'cute', score: 0.65, hits: ['y'] }] };
+  const options = clarifyCandidates(cls, { currentRegion: 'cute' });
+  assert.deepEqual(options.map((o) => o.id), ['work', 'cute']);
+  assert.equal(parseChoice('2', options).id, 'cute');
+  assert.equal(parseChoice('工程区', options).id, 'work');
+  assert.equal(parseChoice('算了', options), null);
+  assert.match(renderClarify(options), /route: unclear/);
 });
 
 test('decideRegion is sticky for short follow-ups, switches on a real signal', () => {
@@ -161,6 +179,7 @@ test('build-index adds ids, at, importance and tags exported markdown', () => {
   assert.equal(idx.entries[0].id.length, 16);
   assert.equal(typeof idx.entries[0].at, 'number');
   assert.equal(typeof idx.entries[0].importance, 'number');
+  assert.ok(idx.cooccur && typeof idx.cooccur === 'object');
 });
 
 function makeWorkspace() {
@@ -290,4 +309,27 @@ test('v0.4 persists session state, records a correction immediately, and injects
   const result = await preStep({ agent, step: 1, signal }, nextWith([nextLesson]));
   assert.equal(result.messages.length, 2);
   assert.match(result.messages[0].content[0].text, /Standing lessons/);
+});
+
+test('v0.5 pending route emits a clarify snapshot and a 1/2 reply chooses the region', async () => {
+  const dir = makeWorkspace();
+  const { handlers } = makeCtx();
+  const preStep = handlers.get('agent/pre-step');
+  const agent = { session: { id: 'v05-choice', header: { cwd: dir } } };
+  const signal = new AbortController().signal;
+  const nextWith = (messages) => async () => ({ kind: 'enter', messages });
+
+  const u1 = { id: 'c1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'videokit' }] };
+  await preStep({ agent, step: 1, signal }, nextWith([u1]));
+  const ambiguous = { id: 'c2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '测试狐娘' }] };
+  const asked = await preStep({ agent, step: 1, signal }, nextWith([ambiguous]));
+  assert.equal(asked.messages.length, 2);
+  assert.match(asked.messages[0].content[0].text, /route: unclear/);
+  const state = JSON.parse(fs.readFileSync(path.join(dir, '.brain-route', 'sessions', 'v05-choice.json'), 'utf8'));
+  assert.ok(Array.isArray(state.awaitChoice.options));
+
+  const answer = { id: 'c3', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '1' }] };
+  const chosen = await preStep({ agent, step: 1, signal }, nextWith([answer]));
+  assert.equal(chosen.messages.length, 2);
+  assert.match(chosen.messages[0].content[0].text, /region: cute/);
 });

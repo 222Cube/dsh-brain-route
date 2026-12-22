@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.4.0",
-  "description": "DSH bundle: the ultra-low invincible hybrid context preprocessor — gate, stateful brain-region routing, half-life ranking, persisted state and live lessons, v0.4.",
+  "version": "0.5.0",
+  "description": "DSH bundle: the ultra-low invincible hybrid context preprocessor — gate, stateful brain-region routing, clarify-and-ask, alias/co-occurrence, persisted state and live lessons, v0.5.",
   "type": "module",
   "license": "MIT",
   "exports": {

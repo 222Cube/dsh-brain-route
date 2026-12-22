@@ -2,7 +2,7 @@
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
-**小汐的脑区路由 · v0.4** — 一个 DeepSeek Harness（DSH）Host 插件：你说话之后、模型想之前，
+**小汐的脑区路由 · v0.5** — 一个 DeepSeek Harness（DSH）Host 插件：你说话之后、模型想之前，
 先过闸，再路由到一个“脑区”，按混合打分取几块旧对话，做成 `<brain-route>` 快照**插在真实
 用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档。
 整体框图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（配 `architecture-v0.3.png`）。
@@ -10,7 +10,13 @@
 **v0.4 新增**：每会话状态落盘到 `.brain-route/sessions/<sid>.json`（重载不再全丢）；
 `lessons` 有独立存储 `.brain-route/lessons.json`，出现纠正时**当场记**；教训块改用
 “Standing lessons — treat as instructions”语气，不再说自己是背景资料。
-还没做：分诊问路、同义/共现、实时归纳。整体流水线仍以 v0.3 框图为底。
+
+**v0.5 新增**：**分诊问路**——路由含糊（pending-switch）时不硬猜，注入一段
+`route: unclear` 快照，列出 1/2 两个候选区；你回「1/2」或区名就被记成 choice，下一轮注入
+对应区。**同义/共现**——小别名表（瘦身/省token→视频 等）+ 本地共现表
+（`build-index` 生成 `cooccur`，3,454 个词），只用于扩检索 token，不引入依赖。
+
+还没做：实时归纳、UI、embedding。整体流水线仍以 v0.3 框图为底。
 
 ## 「超低无敌杂交版」都杂交了啥
 
@@ -77,8 +83,8 @@ node .\记忆\导出.mjs
 node <plugin目录>\build-index.mjs --workspace .
 ```
 
-2026-12-22 21:1x 本工作区：43 个导出文件、7,351 条消息；1,890 条有主区域：
-cute 248、work 883、memory 127、budget 120、daily 293、lessons 219；other 5,461。
+2026-12-22 21:5x 本工作区：43 个导出文件、7,351 条消息；2,043 条有主区域：
+cute 244、work 1,086、memory 145、budget 107、daily 252、lessons 209；other 5,308。
 索引约 1 MB，本地 `.brain-route/index.json`（git-ignored）。
 
 配置（cordis.patch.yml 的 `config` 透传）：`maxChars`（默认 900）、`maxSnippets`
@@ -86,7 +92,7 @@ cute 248、work 883、memory 127、budget 120、daily 293、lessons 219；other 
 
 ## 局限（说实话）
 
-- 只有词面/IDF + 关键词；不懂语义。一句多个话题只看分数最高的一个主区域。
+- 只有词面/IDF + 关键词 + 小别名/共现表；不懂语义。一句多个话题只看最高一个主区域。
 - 状态会落盘（`.brain-route/sessions/*.json`），但只存路由/seen 这类小状态；
   没有多用户/并发事务，写完也不校验。
 - `lessons` 现在会当场写入 `.brain-route/lessons.json`，但触发仍靠关键词（会误伤），
@@ -103,7 +109,7 @@ cute 248、work 883、memory 127、budget 120、daily 293、lessons 219；other 
 - [`docs/code-review-and-v0.2-plan.md`](docs/code-review-and-v0.2-plan.md) — 四家 DSH 插件深读
 - [`docs/papers.md`](docs/papers.md) — 相近论文
 - [`PRIOR_ART.md`](PRIOR_ART.md) — GitHub 邻居（DSH 内外都记了）
-- `test/router.test.mjs` — 15 个测试（2026-12-22 全过）
+- `test/router.test.mjs` — 18 个测试（2026-12-22 全过）
 
 ## License
 

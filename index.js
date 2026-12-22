@@ -1,6 +1,5 @@
-// dsh-brain-route — Host plugin, v0.4.
-// v0.3 pipeline + persistent per-session state + a live lessons store
-// (a correction becomes a standing instruction, stored in the workspace).
+// dsh-brain-route — Host plugin, v0.5.
+// v0.4 + clarify-and-ask routing + alias/co-occurrence query expansion.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +7,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import {
   classify, cleanText, decideRegion, loadIndex, pickRelevant, composeInjection,
   snippetBudget, regionTitle, DEFAULT_TAXONOMY, shouldGate,
+  clarifyCandidates, parseChoice, renderClarify,
 } from './lib/router.js';
 
 export const name = 'brain-route';
@@ -24,7 +24,7 @@ function stateFile(workspace, sid) {
   return path.join(workspace, '.brain-route', 'sessions', safeSid(sid) + '.json');
 }
 function freshState() {
-  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false };
+  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null };
 }
 function normalizeState(raw) {
   const s = freshState();
@@ -35,6 +35,9 @@ function normalizeState(raw) {
   s.seen = Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string').slice(-SEEN_LIMIT) : [];
   s.handled = Array.isArray(raw.handled) ? raw.handled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
   s.pendingReinject = raw.pendingReinject === true;
+  if (raw.awaitChoice && Array.isArray(raw.awaitChoice.options)) {
+    s.awaitChoice = { options: raw.awaitChoice.options.filter((o) => o && typeof o.id === 'string').slice(0, 2).map((o) => ({ id: o.id, title: String(o.title || o.id), score: Number(o.score) || 0 })) };
+  }
   return s;
 }
 function stateFor(sid, workspace) {
@@ -160,22 +163,45 @@ export function apply(ctx, config = {}) {
       if (st.handled.length > HANDLED_LIMIT) st.handled.splice(0, st.handled.length - HANDLED_LIMIT);
 
       const text = records.map((r) => r.text).join('\n');
-      const classification = classify(text, DEFAULT_TAXONOMY);
+      let classification = classify(text, DEFAULT_TAXONOMY);
       if (classification.label === 'lessons') rememberLesson(workspace, text);
 
+      // A reply to a previous clarify question overrides the normal scoring.
+      let choice = null;
+      if (st.awaitChoice && Array.isArray(st.awaitChoice.options) && st.awaitChoice.options.length) {
+        choice = parseChoice(text, st.awaitChoice.options, DEFAULT_TAXONOMY);
+        st.awaitChoice = null;
+      }
+      if (choice) {
+        const ctitle = choice.title || regionTitle(choice.id, DEFAULT_TAXONOMY);
+        classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
+      }
       let route = decideRegion(classification, st, text);
-      if (st.pendingReinject && !route.region && st.currentRegion) {
+      if (choice) {
+        route = { region: choice.id, how: 'user-choice', pending: null };
+      } else if (st.pendingReinject && !route.region && st.currentRegion) {
         route = { region: st.currentRegion, how: 'reinject', pending: null };
       }
       st.pendingRegion = route.pending ? route.pending.region : null;
       st.pendingCount = route.pending ? route.pending.count : 0;
 
       // Compaction re-injection bypasses the gate even for "继续".
-      if (!(st.pendingReinject && route.region) && shouldGate(text)) {
+      if (!choice && !(st.pendingReinject && route.region) && shouldGate(text)) {
         trace(Boolean(config.debug), ctx, { event: 'gate', top: classification.ranked[0]?.id || null });
         return decision;
       }
       if (!route.region) {
+        if (route.how === 'pending-switch') {
+          const options = clarifyCandidates(classification, st, DEFAULT_TAXONOMY);
+          if (options.length >= 2) {
+            st.awaitChoice = { options, at: Date.now() };
+            const clarifyText = renderClarify(options);
+            const clarifyMessages = [...decision.messages];
+            clarifyMessages.splice(records[records.length - 1].index, 0, brainRouteMessage(clarifyText));
+            trace(Boolean(config.debug), ctx, { event: 'clarify', options: options.map((o) => o.id) });
+            return { ...decision, messages: clarifyMessages };
+          }
+        }
         trace(Boolean(config.debug), ctx, { event: 'no-route', how: route.how, top: classification.ranked[0]?.id || null });
         return decision;
       }

@@ -13,7 +13,7 @@
       "title": "工程区",
       "title_en": "Workbench",
       "halfLifeDays": 30,
-      "keywords": ["videokit", "dsh-videokit", "scan_adaptive", "dhash", "抽帧", "关键帧", "a/b", "评测", "release", "wheel", "github", "仓库", "repo", "commit", "pull request", "插件", "brain-route", "脑区", "代码", "脚本", "调试", "bug", "测试", "论文", "研究", "设计", "实现", "写一个", "发布"]
+      "keywords": ["videokit", "dsh-videokit", "scan_adaptive", "dhash", "抽帧", "关键帧", "a/b", "评测", "release", "wheel", "github", "仓库", "repo", "commit", "pull request", "插件", "brain-route", "脑区", "代码", "脚本", "调试", "bug", "测试", "论文", "研究", "设计", "实现", "写一个", "发布", "视频", "瘦身", "省token", "省帧", "省流", "省资源"]
     },
     {
       "id": "memory",
