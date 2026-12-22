@@ -1,8 +1,8 @@
-# dsh-brain-route — 超低无敌杂交版上下文预处理
+# 上下文预处理 · 超低无敌杂交版
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
-**小汐的脑区路由 · v0.5** — 一个 DeepSeek Harness（DSH）Host 插件：你说话之后、模型想之前，
+**上下文预处理 · v0.5** — 一个 DeepSeek Harness（DSH）Host 插件（技术包名 / 仓库：`dsh-brain-route`）：你说话之后、模型想之前，
 先过闸，再路由到一个“脑区”，按混合打分取几块旧对话，做成 `<brain-route>` 快照**插在真实
 用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档。
 整体框图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（配 `architecture-v0.3.png`）。

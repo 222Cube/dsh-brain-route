@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — 2026-12-22
+
+- Rename the displayed plugin name from 「脑区路由 / Brain route」 to 「上下文预处理 / Context preprocessing」.
+- Package id / repository stay `dsh-brain-route` so links and installs keep working.
+
 ## 0.5.0 — 2026-12-22
 
 - Clarify-and-ask: ambiguous `pending-switch` injects a short `route: unclear` snapshot with

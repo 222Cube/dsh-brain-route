@@ -1,8 +1,8 @@
-# dsh-brain-route — the ultra-low invincible hybrid context preprocessor
+# Context preprocessing — the ultra-low invincible hybrid edition
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
 
-Xiaoxi's brain-region router for DeepSeek Harness (DSH), **v0.5**. After your message, before the
+**Context preprocessing** for DeepSeek Harness (DSH), **v0.5** (package/repo id: `dsh-brain-route`). After your message, before the
 model thinks: pass a gate, score and route to one region, retrieve a few tagged snippets with a
 hybrid score, and insert a `<brain-route>` snapshot **before the real user message**. No extra
 model call, no training, no embeddings, no reasoning-effort change. Pure local; no Claude.
