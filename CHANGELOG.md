@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3 — 2026-12-22
+
+- De-personalise the READMEs, locale descriptions and pitch: regions are **per-user**, to be
+  generated from that user's own conversations (any language) via event classification.
+- The shipped `taxonomy.json` is now described as a replaceable development seed, not a
+  universal default; automatic per-user taxonomy generation is explicitly marked as next.
+
 ## 0.5.2 — 2026-12-22
 
 - Name correction: 超低无敌 → **超级无敌** (小悠 said it was a typo).

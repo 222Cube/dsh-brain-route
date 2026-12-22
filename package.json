@@ -1,6 +1,6 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, stateful brain-region routing, clarify-and-ask, alias/co-occurrence, persisted state and live lessons, v0.5.2.",
   "type": "module",
   "license": "MIT",
