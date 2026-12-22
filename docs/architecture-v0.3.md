@@ -1,6 +1,6 @@
-# 超低无敌杂交版上下文预处理 · 整体框图（v0.3）
+# 超级无敌杂交版上下文预处理 · 整体框图（v0.5）
 
-![v0.3 architecture](architecture-v0.3.png)
+![v0.5 architecture](architecture-v0.3.png)
 
 ## 它在干嘛（人话版）
 
@@ -42,8 +42,8 @@
 
 - **离线**：`记忆/*.md` → `build-index.mjs` → `.brain-route/index.json`
   （id / label / regions / at / importance；2026-12-22 21:1x：7,351 条，1,890 主标签）。
-- **每会话（进程内存）**：`currentRegion` / `pendingRegion` / `pendingCount` /
-  `seen[]` / `handled[]` / `pendingReinject`（重载会清空，尚未落盘）。
+- **每会话（落盘）**：`.brain-route/sessions/<sid>.json` 里的 `currentRegion` / `pendingRegion` /
+  `pendingCount` / `seen[]` / `handled[]` / `pendingReinject` / `awaitChoice`；重载后恢复。
 - **压缩回路**：`session/event` 的 `compaction/end`（无 error）→ 清 `seen`、置
   `pendingReinject=true`；下一条真实用户话即使只是“然后呢”也绕过 gate，重注当前区。
 - **失败模式**：整个注入 try/catch fail-open；异常只 warn 并 `return decision`。
@@ -54,8 +54,8 @@
 cute 30d · work 30d · memory 180d · budget 7d · daily 14d · lessons 3650d
 （`recency = 0.5 ** (ageDays / halfLifeDays)`）。
 
-## 为什么叫“超低无敌”
+## 为什么叫“超级无敌”
 
-- **超低**：零额外模型调用；多数轮次在 Gate 就 NOOP；命中才注 2–4 条，900 字符封顶。
+- **超低开销**：零额外模型调用；多数轮次在 Gate 就 NOOP；命中才注 2–4 条，900 字符封顶。
 - **无敌**（夸张说法）：门有三道——gate、accept 阈值、检索为空——任意一道都能不注；
   再加 fail-open、seen 去重、压缩后重注。只是词面小工具，不是真“无敌”，一遇到语义就瞎。

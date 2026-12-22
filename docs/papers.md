@@ -4,7 +4,7 @@
 
 | 论文 / 预印本 | 主张 | 对 dsh-brain-route 的启发 |
 | --- | --- | --- |
-| [MemAgent: Learning to Manage Heterogeneous Memory Providers for LLM Agents](https://arxiv.org/abs/2609.32521) | 把 agent memory 看成**路由问题**：决定从哪个 memory provider 取、要不要注入 short-term memory、结果存到哪；内容感知路由 + 训练数据合成 | 我们的五区就是五个“provider”；下一步可把“本次注不注、存不存回”做成显式动作，而不只按时路由 |
+| [MemAgent: Learning to Manage Heterogeneous Memory Providers for LLM Agents](https://arxiv.org/abs/2609.32521) | 把 agent memory 看成**路由问题**：决定从哪个 memory provider 取、要不要注入 short-term memory、结果存到哪；内容感知路由 + 训练数据合成 | 我们的六区就是六个“provider”；下一步可把“本次注不注、存不存回”做成显式动作，而不只按时路由 |
 | [MoMem: A Mixture-of-Memory Architecture for Balancing Factual Recall and Experiential Reuse](https://aclanthology.org/2026.findings-emnlp.2352/) | 把 fact memory 和 experience memory 分开；推理时 router 决定注入哪些文本记录、是否启用 parametric memory | “卖萌区的旧互动”和“工程区的事实/结论”不是同一种记忆——以后分 stable/profile vs episodic 两层，别混成同一桶 |
 | [AdaMemPIP: Adaptive Memory Pipeline Orchestration for LLM Agents](https://aclanthology.org/2026.findings-emnlp.1118/) | 不同 query type 选不同 retrieval/reader 路径 | 我们的区域可以各自定义检索深度；简单题 NOOP、难题多取几条 |
 | [RAGRouter-Bench (2026)](https://arxiv.org/abs/2604.03455) | 7,727 条 query 上，词面 TF-IDF 等特征在 query-type 路由上比句向量高 3.1 macro-F1 | 支持“先用词面 IDF 路由”的乞丐路线：便宜、可解释，够做第一层 |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 — 2026-12-22
+
+- Name correction: 超低无敌 → **超级无敌** (小悠 said it was a typo).
+- GitHub's primary README is now English (`README.md`); Chinese is `README.zh-CN.md`.
+
 ## 0.5.1 — 2026-12-22
 
 - Rename the displayed plugin name from 「脑区路由 / Brain route」 to 「上下文预处理 / Context preprocessing」.
