@@ -1,0 +1,48 @@
+{
+  "name": "dsh-brain-route",
+  "version": "0.3.0",
+  "description": "DSH bundle: the ultra-low invincible hybrid context preprocessor — gate, stateful brain-region routing, half-life ranking, hard token-char cap, v0.3.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib/router.js",
+    "taxonomy.json",
+    "build-index.mjs",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "PRIOR_ART.md",
+    "docs",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "context",
+    "routing",
+    "memory"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/222Cube/dsh-brain-route.git"
+  },
+  "homepage": "https://github.com/222Cube/dsh-brain-route#readme"
+}

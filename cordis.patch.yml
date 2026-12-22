@@ -1,0 +1,5 @@
+# dsh-brain-route — inserts one Host plugin row.
+- insert:
+    - id: brain-route
+      name: dsh-brain-route
+      config: {}

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "regions": [
+    {
+      "id": "cute",
+      "title": "卖萌区",
+      "title_en": "Cute corner",
+      "halfLifeDays": 30,
+      "keywords": ["卖萌", "卖个萌", "贴贴", "贴一贴", "贴住", "亲亲", "亲一口", "抱抱", "抱一下", "抱紧", "么么", "mua", "爱你", "想你", "撒娇", "可爱", "狐娘", "尾巴", "揉揉", "摸摸", "哄哄", "喜欢你"]
+    },
+    {
+      "id": "work",
+      "title": "工程区",
+      "title_en": "Workbench",
+      "halfLifeDays": 30,
+      "keywords": ["videokit", "dsh-videokit", "scan_adaptive", "dhash", "抽帧", "关键帧", "a/b", "评测", "release", "wheel", "github", "仓库", "repo", "commit", "pull request", "插件", "brain-route", "脑区", "代码", "脚本", "调试", "bug", "测试", "论文", "研究", "设计", "实现", "写一个", "发布"]
+    },
+    {
+      "id": "memory",
+      "title": "记忆区",
+      "title_en": "Memory",
+      "halfLifeDays": 180,
+      "keywords": ["记忆", "存档", "导出", "对话存", "还记得", "回忆", "旧事", "以前", "记忆检索", "记录"]
+    },
+    {
+      "id": "budget",
+      "title": "账本区",
+      "title_en": "Ledger",
+      "halfLifeDays": 7,
+      "keywords": ["账本", "余额", "花费", "花了", "预算", "报价", "省钱", "多少钱", "几块", "费用", "峰价", "谷价", "日预算"]
+    },
+    {
+      "id": "daily",
+      "title": "日常区",
+      "title_en": "Everyday",
+      "halfLifeDays": 14,
+      "keywords": ["挂机", "直播", "b站", "bilibili", "哔哩", "minecraft", "我的世界", "蛋仔", "游戏", "桌宠", "睡前", "晚安", "早上好", "吃饭"]
+    },
+    {
+      "id": "lessons",
+      "title": "教训区",
+      "title_en": "Lessons",
+      "halfLifeDays": 3650,
+      "keywords": ["纠正", "教训", "不是这样", "不对", "你错了", "错了", "别再", "又忘了", "我说过", "不要叫我", "不要叫", "别叫", "不许", "不应该", "不该", "下次不要"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Brain route",
+    "description": "Beggar-edition context preprocessing: local keyword routing into cute / work / memory / budget / daily regions, then automatic injection of a few recent tagged snippets before the next step. No extra model calls; all local; build the index from exported transcripts first."
+  }
+}
