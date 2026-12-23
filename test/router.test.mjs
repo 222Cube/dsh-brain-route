@@ -14,6 +14,7 @@ import { classifySessions } from '../classify-sessions.mjs';
 import { buildSimpleLane, parseSessionFile, lookupTerms, findKeywordHits } from '../lib/simple-lane.js';
 import { buildCandidateTaxonomy, clusterEvents } from '../lib/taxonomy-discovery.js';
 import { loadLessons, rememberLesson, strengthAt } from '../lib/lessons.js';
+import { aggregateRegionUse, regionHealth, applyChoiceFeedback } from '../lib/region-health.js';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -353,6 +354,8 @@ test('v0.5 pending route emits a clarify snapshot and a 1/2 reply chooses the re
   const chosen = await preStep({ agent, step: 1, signal }, nextWith([answer]));
   assert.equal(chosen.messages.length, 2);
   assert.match(chosen.messages[0].content[0].text, /region: cute/);
+  const after = JSON.parse(fs.readFileSync(path.join(dir, '.brain-route', 'sessions', 'v05-choice.json'), 'utf8'));
+  assert.ok(after.regionUse.cute.hits >= 1);
 });
 
 function makeSingleTaskWorkspace() {
@@ -481,4 +484,28 @@ test('v0.7 a first-time shallow lesson is stored but not injected as standing', 
   const lessons = loadLessons(dir);
   assert.equal(lessons.length, 1);
   assert.equal(lessons[0].tier, 'shallow');
+});
+
+test('v0.7 stage B: choice feedback learns keywords and region vitality decays by half-life', () => {
+  const now = Date.UTC(2026, 11, 23, 12, 0, 0);
+  const day = 86400000;
+  const tax = {
+    regions: [
+      { id: 'a', title: 'A', halfLifeDays: 10, keywords: ['x'] },
+      { id: 'b', title: 'B', halfLifeDays: 10, keywords: ['y'] },
+    ],
+  };
+  const states = [{
+    regionUse: { a: { hits: 4, chosen: 0, lastUsedAt: now - 10 * day } },
+    feedback: [{ predicted: 'a', chosen: 'b', text: 'xylophone 这个新词' }],
+  }];
+  const h = regionHealth(tax, states, now);
+  const a = h.regions.find((r) => r.id === 'a');
+  assert.equal(a.hits, 4);
+  assert.equal(a.vitality, 2);
+  assert.equal(a.status, 'active');
+  const { feedback } = aggregateRegionUse(states);
+  const learned = applyChoiceFeedback(tax, feedback);
+  assert.ok(learned.changes.length > 0);
+  assert.ok(learned.taxonomy.regions.find((r) => r.id === 'b').keywords.includes('xylophone'));
 });

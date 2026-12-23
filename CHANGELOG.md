@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2 — 2026-12-23
+
+- v0.7 Stage B: `regionUse` and choice `feedback` recorded in session state; `lib/region-health.js`.
+- `optimize-taxonomy.mjs`: rule-based keyword learning from clarify-choice feedback + region health
+  report. Reads all session states, writes `.brain-route/taxonomy.optimized.json` and
+  `.brain-route/region-health.json`; never overwrites active taxonomy.
+- Health: `vitality = hits × 0.5^(ageDays/halfLifeDays)`, status `no_data|active|dormant` (report only).
+- Tests: 25.
+
 ## 0.6.1 — 2026-12-23
 
 - v0.7 Stage A: shallow → deep lessons via `lib/lessons.js`.

@@ -26,7 +26,7 @@ function stateFile(workspace, sid) {
   return path.join(workspace, '.brain-route', 'sessions', safeSid(sid) + '.json');
 }
 function freshState() {
-  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [] };
+  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [], regionUse: {}, feedback: [] };
 }
 function normalizeState(raw) {
   const s = freshState();
@@ -38,6 +38,8 @@ function normalizeState(raw) {
   s.handled = Array.isArray(raw.handled) ? raw.handled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
   s.pendingReinject = raw.pendingReinject === true;
   s.simpleSeen = Array.isArray(raw.simpleSeen) ? raw.simpleSeen.filter((x) => typeof x === 'string').slice(-100) : [];
+  s.regionUse = raw.regionUse && typeof raw.regionUse === 'object' && !Array.isArray(raw.regionUse) ? raw.regionUse : {};
+  s.feedback = Array.isArray(raw.feedback) ? raw.feedback.slice(-20) : [];
   if (raw.awaitChoice && Array.isArray(raw.awaitChoice.options)) {
     s.awaitChoice = { options: raw.awaitChoice.options.filter((o) => o && typeof o.id === 'string').slice(0, 2).map((o) => ({ id: o.id, title: String(o.title || o.id), score: Number(o.score) || 0 })) };
   }
@@ -147,6 +149,11 @@ export function apply(ctx, config = {}) {
         st.awaitChoice = null;
       }
       if (choice) {
+        const predicted = classification.label !== 'other' ? classification.label : (classification.ranked?.[0]?.id || null);
+        if (predicted && predicted !== choice.id) {
+          st.feedback.push({ kind: 'choice', predicted, chosen: choice.id, text: text.slice(0, 80), at: Date.now() });
+          if (st.feedback.length > 20) st.feedback.splice(0, st.feedback.length - 20);
+        }
         const ctitle = choice.title || regionTitle(choice.id, taxonomy);
         classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
       }
@@ -200,6 +207,12 @@ export function apply(ctx, config = {}) {
         return decision;
       }
       st.currentRegion = route.region;
+      if (!st.regionUse || typeof st.regionUse !== 'object' || Array.isArray(st.regionUse)) st.regionUse = {};
+      const use = st.regionUse[route.region] || { hits: 0, lastUsedAt: 0, chosen: 0 };
+      use.hits = (Number(use.hits) || 0) + 1;
+      use.lastUsedAt = Date.now();
+      if (route.how === 'user-choice') use.chosen = (Number(use.chosen) || 0) + 1;
+      st.regionUse[route.region] = use;
 
       const depth = classification.label === route.region ? classification.depth : 1;
       const chosen = {
