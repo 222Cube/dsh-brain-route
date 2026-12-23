@@ -12,26 +12,46 @@
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
-## 「超级无敌杂交版」杂交了啥
+## 优化技术全清单
 
-| 来源 | 借的 |
-| --- | --- |
-| ClawMem | retrieval gate：纯寒暄 / `ok` / 谢谢 / 续写 / emoji 不检索；按内容类型定半衰期 |
-| evolving-lite | 用户纠正是记忆：`lessons` 高优先级、作为 standing instructions |
-| hybrid-workspace-v2 | 带迟滞的 IDF 路由、MMR、字符硬预算 |
-| meow-memory | 插在 user 前、seen 去重、压缩后重注入、fail-open |
-| memory-evolve | 慢变快照的缓存友好思想 |
-| omni-router | 简单就 NOOP |
-| RAGRouter-Bench 2026 | 词面 IDF 路由是高性价比第一层 |
+### 1 · 触发与会话分流
 
-## 一轮的流水线
+- **检索闸门**（ClawMem）：纯寒暄 / `ok` / 谢谢 / 续写 / emoji 不注入；「还记得 / 上次说过」会放过。压缩成功后下一条消息绕过闸门、重新注入。
+- **会话形态扫描**：按标签分布、转话题提示词、标签切换次数、消息数 → `single_task` / `mixed` / `unknown`；`unknown` 回普通路由。
+- **简单任务快车道**：`single_task` 会话注入小份快照——一句话任务摘要 + 会话包路径/条数 + 问题关键词命中前后 1 条（不跑区域路由）。
+- **带状态路由**：65% 关键词命中 + 35% 查询 token 的 IDF 覆盖；阈值 0.50；<12 字且无信号的短句粘在当前区；领先 ≥0.08 立即切区；含糊切换要连续两次同向。
+- **分诊问路**：含糊切换时列出最多两个候选（`1`/`2` 或区名）；你选了就记成 `user-choice`，`awaitChoice` 落盘。
 
-1. **离线打标签**：`build-index.mjs` 读 `记忆/*.md`，用 `taxonomy.json` 打分，写 `.brain-route/index.json`（`id / label / regions / at / importance`）。
-2. **Gate**：纯寒暄、纯答应、纯续写、纯 emoji → 不注入；真实信号或「还记得 / 上次说过」放过；压缩后的下一条消息绕过 gate。
-3. **路由**：关键词 + IDF token 覆盖（中文 bigram + 英文词）；当前区保持；<12 字短句没信号 → 粘当前区；切换要明确领先，含糊时连续两次同向或**分诊问路**（给候选 1/2 让用户选）。
-4. **检索**：只看主标签、没被 `seen`、不是当前原话的条目；分数 `0.55 relevance + 0.20 recency + 0.15 importance + 0.10 prior`，recency 用该区域自己的半衰期；MMR 去冗余；别名/共现表只用来扩检索 token。
-5. **预算交付**：最多 2–4 条、总字符硬上限 900；截短带 `…`，装不下就不注。快照为 `source.kind: brain-route`、`form: snapshot` 的 user 消息，插在**最后一条真实 user 消息之前**。
-6. **稳**：try/catch fail-open；子代理跳过；同一消息 id 只处理一次；`compaction/end` 清 seen、置 `pendingReinject`；`debug: true` 在 logger 留路由记录。
+### 2 · 检索、排序与交付
+
+- **双语词面层**：中文 bigram + 英文词；中英别名组；中英 taxonomy 关键词 + ASCII 单词边界匹配；按该用户语料建共现表扩查询。
+- **排序**：0.55 relevance + 0.20 recency + 0.15 importance + 0.10 作者先验；recency = `0.5 ** (ageDays / regionHalfLifeDays)`；MMR 多样性惩罚 0.35；`seen` 和同文排除。
+- **depth + 硬预算**：depth 1/2/3 → 2/3/4 条；硬上限 `maxChars` 900（可配）；截短带 `…`；一条都装不下就不注。
+- **插在哪儿**：`source.kind: brain-route` 的 user 快照，紧贴在**最后一条真实 user 消息之前**；只认真实 `source.kind:user`。
+
+### 3 · 状态与稳
+
+- **会话状态落盘**：`.brain-route/sessions/<sid>.json` 存 current/pending region、pendingCount、seen、handled、awaitChoice、pendingReinject、simpleSeen、regionUse、feedback。
+- **去重与压缩**：每条消息一个 handled 签名；`compaction/end` 清 seen 并置 `pendingReinject`，所以连“然后呢”也重注一次；`awaitChoice` 重载还在。
+- **fail-open**：内部出错就原样返回 decision；子代理跳过；debug 路由日志可选。
+- **默认不调模型**：全本地；可选依赖缺了就优雅退化。
+
+### 4 · 学习
+
+- **浅→深教训**：第一次只存浅的（强度 1、7 天半衰期），存在但不注入；衰减后的强度 ≥3，或明确边界句（“记住 / 不许 / 不要叫我”等）才升深（3650 天半衰期），当 standing instruction。
+- **选择反馈学习**：分诊时你选的区和 top 猜的不一样 → 把那条回复里最多两个词加进被选区（只写候选）。
+- **分区健康 / 遗忘**：`hits × 0.5 ** (ageDays / halfLifeDays)` → `active / dormant / no_data`；dormant 只报告；`regionUse` 记真实使用。
+- **夜间汇报**：只读 HTML/JSON，汇总教训衰减、相似浅教训合并候选（token Jaccard）、区健康、候选区、验证。
+
+### 5 · 自动分区候选（仅实验）
+
+- **事件窗口**：`mixed` 会话每 12 条消息一窗、步长 6；分词 + 停用词/IDF + 确定性球形 k-means → 16 个会话 / 1,038 窗 → 8 个候选区。
+- **审核闸门**：只写 `.brain-route/taxonomy.candidate.json`。人审过再复制成 `.brain-route/taxonomy.json`；索引/会话/运行时读这个 workspace taxonomy，缺/坏就退回 seed。**旧六区在那之前一直现役**。
+- **留出验证**：按会话 4 折；候选关键词能把 786/1,038 = 75.7% 的留出事件落进某个区（**覆盖率，不是准确率**）。
+- **LLM 起名**：英文 prompt（`name-taxonomy.mjs`）→ LLM 返回 JSON → `.brain-route/taxonomy.candidate.named.json`（不自动启用）。
+- **可选 embedding**：`@huggingface/transformers` + `Xenova/multilingual-e5-small`（384 维，q8 ONNX）；4 折覆盖率 83.5% vs 词面 75.7%（同折；embedding 输入截到 200 字/128 token，所以不是严格对照）。输出 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；不启用。
+
+**借来的**：ClawMem（gate、半衰期）、evolving-lite（教训）、dsh-hybrid-workspace-v2（迟滞路由、MMR、硬预算）、dsh-meow-memory（插在 user 前、seen、重注、fail-open）、dsh-memory-evolve（慢变快照）、dsh-omni-router（简单 NOOP）、RAGRouter-Bench 2026（词面 IDF 当便宜的第一层）。
 
 ## 安装 & 用
 

@@ -12,14 +12,46 @@ English | [中文](README.zh-CN.md)
 
 See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diagram (names in that older diagram are just the development seed).
 
-## What is hybrid about it
+## Optimization techniques — full list
 
-- **Retrieval gate** (from ClawMem): pure greetings / `ok` / thanks / continuations / pure emoji do NOT inject; a real signal from the user's regions or a "remember / last time" intent passes. After a successful compaction the next message bypasses the gate and re-injects.
-- **Region half-lives** (ClawMem content-type decay idea): recency is `0.5 ** (ageDays / halfLifeDays)`; half-lives are per-region taxonomy data, not fixed constants.
-- **Lessons** (from evolving-lite's correction-as-memory): user corrections are recorded in the plugin's own store and later shown as standing instructions.
-- **Stateful routing**: keyword + IDF token coverage; short no-signal follow-ups stick to the current region; a clear lead switches; an ambiguous switch needs two pushes or a clarify-and-ask reply.
-- **Ranking**: relevance + recency + importance + prior, then MMR diversity; `seen` exclusion.
-- **Safety**: try/catch fail-open; snapshot spliced BEFORE the last real user message; any step with a new real user message; `compaction/end` clears seen and arms `pendingReinject`.
+### 1 · Trigger & session shape
+
+- **Retrieval gate** (ClawMem): pure greetings / `ok` / thanks / continuations / emoji do NOT inject; a "remember / last time" intent passes. After a successful compaction the next message bypasses the gate and re-injects.
+- **Session-shape scan**: label distribution, topic-switch cues, label transitions and message count → `single_task` / `mixed` / `unknown`; `unknown` falls back to normal routing.
+- **Simple-task lane**: for `single_task`, inject a small snapshot — one-line task summary + session pack path/count + query keyword hits with ±1 nearby messages (no region scan).
+- **Stateful routing**: 65% keyword hits + 35% query-token IDF coverage; accept 0.50; <12-char no-signal stays in the current region; a lead of ≥0.08 switches immediately; an ambiguous switch needs 2 consecutive pushes.
+- **Clarify-and-ask**: an ambiguous switch instead offers up to two candidates (`1`/`2` or region names); the reply sets `user-choice` and `awaitChoice` persists in session state.
+
+### 2 · Retrieval, ranking & delivery
+
+- **Bilingual lexical layer**: Chinese bigrams + Latin words; multilingual alias groups; Chinese+English taxonomy keywords with ASCII word-boundary matching; a per-corpus co-occurrence table expands the query.
+- **Ranking**: 0.55 relevance + 0.20 recency + 0.15 importance + 0.10 author prior; recency = `0.5 ** (ageDays / regionHalfLifeDays)`; MMR diversity penalty 0.35; `seen` and same-text exclusion.
+- **Depth + hard budget**: depth 1/2/3 → 2/3/4 snippets; hard `maxChars` 900 (configurable); clip with `…`; inject nothing if nothing fits.
+- **Placement**: a `source.kind: brain-route` snapshot user message, spliced immediately before the latest real user message; only real `source.kind:user` records count.
+
+### 3 · State & reliability
+
+- **Session state**: `.brain-route/sessions/<sid>.json` stores current/pending region, pendingCount, seen, handled, awaitChoice, pendingReinject, simpleSeen, regionUse, feedback.
+- **Dedupe & compaction**: one handled signature per message; `compaction/end` clears seen and arms `pendingReinject`, so even “然后呢” re-injects once; `awaitChoice` survives reload.
+- **Fail-open**: any internal error returns the original decision; subagents are skipped; debug route traces are opt-in.
+- **No model call by default**: local-only. Optional dependencies degrade gracefully.
+
+### 4 · Learning
+
+- **Shallow→deep lessons**: first sighting = shallow (strength 1, 7-day half-life), stored but NOT injected; decayed strength ≥3 or an explicit boundary (“记住 / 不许 / 不要叫我” etc.) promotes to deep (3650-day half-life) as a standing instruction.
+- **Choice-feedback learning**: when a clarify answer differs from the top guess, the chosen region learns up to two terms from that reply (candidate file only).
+- **Region health / forgetting**: `hits × 0.5 ** (ageDays / halfLifeDays)` produces `active / dormant / no_data`; dormant is report-only; `regionUse` mirrors actual use.
+- **Nightly review**: read-only HTML/JSON combining lesson decay, similar-shallow merge candidates (token Jaccard), region health, candidates and validation.
+
+### 5 · Auto-region candidate pipeline (experimental only)
+
+- **Event windows**: from `mixed` sessions, 12 messages per window, stride 6; tokenize + stop-word/IDF + deterministic spherical k-means → 8 candidate regions from 1,038 windows (16 sessions).
+- **Review gate**: write `.brain-route/taxonomy.candidate.json` only. After human review, copy it to `.brain-route/taxonomy.json`; index/session/runtime read that workspace taxonomy and fall back to the seed. The old six regions stay active until then.
+- **Holdout validation**: 4-fold by-session; candidate keywords route 786/1,038 = 75.7% of held-out events to a region (coverage, not accuracy).
+- **LLM naming**: English prompt (`name-taxonomy.mjs`) → LLM JSON → `.brain-route/taxonomy.candidate.named.json` (never auto-enabled).
+- **Optional embeddings**: `@huggingface/transformers` + `Xenova/multilingual-e5-small` (384d, q8 ONNX); 4-fold coverage 83.5% vs 75.7% lexical baseline (same folds; embedding text truncated to 200 chars/128 tokens, so not a strict controlled comparison). Outputs `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`; not active.
+
+**Borrowed from**: ClawMem (gate, half-life), evolving-lite (lessons), dsh-hybrid-workspace-v2 (hysteresis, MMR, budget), dsh-meow-memory (insertion before user, seen, re-injection, fail-open), dsh-memory-evolve (slow snapshots), dsh-omni-router (NOOP), RAGRouter-Bench 2026 (lexical IDF as the cheap first layer).
 
 ## Install and run
 
