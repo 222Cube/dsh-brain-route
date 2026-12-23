@@ -32,7 +32,7 @@ export function buildIndex(workspace, outFile = path.join(workspace, '.brain-rou
 
   for (const file of files) {
     const raw = fs.readFileSync(path.join(memoryDir, file), 'utf8');
-    const heading = /^\*\*(小悠|小汐)\*\*（([^）]+)）\s*$/gm;
+    const heading = /^\*\*(.+?)\*\*（([^）]+)）\s*$/gm;
     const matches = [...raw.matchAll(heading)];
     for (let i = 0; i < matches.length; i += 1) {
       const m = matches[i];

@@ -4,11 +4,11 @@
 
 English | [中文](README.zh-CN.md)
 
-**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.7.0** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. By default no extra model call, no training, no embeddings, no reasoning-effort change — pure local. An **optional opt-in embedding experiment** is available (see below).
+**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.7.1** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. By default no extra model call, no training, no embeddings, no reasoning-effort change — pure local. An **optional opt-in embedding experiment** is available (see below).
 
 **Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default.
 
-> Status v0.7.0: gate, stateful routing, clarify-and-ask, bilingual aliases, persisted state are implemented. **Simple-task lane** serves `single_task` sessions. **Local auto-region candidate pipeline** runs `mixed` sessions → event windows → TF-IDF k-means; not active until reviewed. **Shallow→deep lessons**, **region health**, **nightly report**, **LLM naming prompt/apply**, and an **optional embedding experiment** are in.
+> Status v0.7.1: gate, stateful routing, clarify-and-ask, bilingual aliases, persisted state are implemented. **Simple-task lane** serves `single_task` sessions. **Local auto-region candidate pipeline** runs `mixed` sessions → event windows → TF-IDF k-means; manual candidates wait for review. **First-run auto-bootstrap** creates/loads a personal taxonomy for a fresh workspace. **Shallow→deep lessons**, **region health**, **nightly report**, **LLM naming prompt/apply**, and an **optional embedding experiment** are in.
 
 See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diagram (names in that older diagram are just the development seed).
 
@@ -35,6 +35,7 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diag
 - **Dedupe & compaction**: one handled signature per message; `compaction/end` clears seen and arms `pendingReinject`, so even “然后呢” re-injects once; `awaitChoice` survives reload.
 - **Fail-open**: any internal error returns the original decision; subagents are skipped; debug route traces are opt-in.
 - **No model call by default**: local-only. Optional dependencies degrade gracefully.
+- **First-run auto-bootstrap**: a fresh workspace with `记忆/` exports but no personal taxonomy/candidate runs session-shape → event clustering → writes its own `taxonomy.json` → rebuilds the index on the first pre-step. Snapshot-memoized; `autoBootstrap: false` disables; old seed/candidate workspaces untouched.
 
 ### 4 · Learning
 
@@ -76,7 +77,9 @@ node <plugin-dir>\discover-taxonomy.mjs --workspace .
 node <plugin-dir>\validate-taxonomy.mjs --workspace .
 ```
 
-`discover-taxonomy.mjs` writes `.brain-route/taxonomy.candidate.json` (local lexical clustering; no model call). `validate-taxonomy.mjs` writes a by-session holdout coverage report (current 75.7%, not an accuracy score). **Nothing becomes active automatically.** After reviewing the candidate, save it as `.brain-route/taxonomy.json`; `build-index.mjs`, `classify-sessions.mjs` and the runtime then use that workspace taxonomy and fall back to the seed if absent/invalid. Current candidate names are raw top terms, not polished.
+`discover-taxonomy.mjs` writes `.brain-route/taxonomy.candidate.json` (local lexical clustering; no model call). `validate-taxonomy.mjs` writes a by-session holdout coverage report (current 75.7%, not an accuracy score). **A candidate discovered this way does not auto-activate.** After reviewing, save it as `.brain-route/taxonomy.json`; `build-index.mjs`, `classify-sessions.mjs` and the runtime then use that workspace taxonomy and fall back to the seed if absent/invalid.
+
+v0.7.1 first-run auto-bootstrap: a **fresh workspace** with `记忆/` exports but no `.brain-route/taxonomy.json` and no `.brain-route/taxonomy.candidate.json` runs session-shape → event clustering → writes its own `taxonomy.json` → rebuilds the index on the first pre-step. `bootstrap.json` records the result and a memory snapshot is not retried forever; `autoBootstrap: false` turns it off. Existing seed/candidate workspaces (like this dev workspace) are not touched. It needs `记忆/*.md` exports; with no mixed sessions yet, it waits. Auto-generated names are raw top terms (`needsReview: true`).
 
 Region feedback/health (v0.7 Stage B): `node <plugin-dir>\optimize-taxonomy.mjs --workspace .` writes `.brain-route/region-health.json` + `.brain-route/taxonomy.optimized.json` (keyword learning from clarify choices; report-only dormancy; never auto-overwrites). See `docs/region-health-and-feedback.md`.
 
@@ -86,19 +89,18 @@ Agents: see [AGENT_GUIDE.md](AGENT_GUIDE.md) (English). LLM naming: `node name-t
 
 Optional embedding (v0.7.0): `node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` uses `@huggingface/transformers` (optionalDependency) + `Xenova/multilingual-e5-small` (384-dim, q8 ONNX, loaded from hf-mirror). First 4-fold by-session holdout: **embedding 83.5% vs lexical 75.7%** coverage (same folds; embedding input truncated → not a strict controlled comparison; not accuracy). Outputs `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`; **never active**. Without the optional package the lexical pipeline works unchanged.
 
-Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (27 tests, all pass 2026-12-23).
+Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true).
+Tests: `test/router.test.mjs` (29 tests, all pass 2026-12-23).
 
 ## Honest limits
 
-- Lexical/IDF + keywords + small aliases/co-occurrence; one primary region; no semantic understanding.
-- **Auto-region candidate generation is local and lexical only.** Names are raw top terms, cluster quality is uneven, holdout coverage is 75.7% (not accuracy), and a human must review before replacing the seed. No embedding clustering or LLM naming yet.
-- The exporter/indexer's markdown speaker pattern and some seeds are from the development setup; multilingual input needs its own taxonomy and may need export format adjustments.
+- Lexical/IDF + keywords + small aliases/co-occurrence is the default; optional embedding is experimental.
+- **Auto-region candidate generation is local and lexical only.** Names are raw top terms unless an LLM naming pass is applied; holdout coverage 75.7% (not accuracy). Manual candidates need review; first-run auto-bootstrap auto-loads its own generated taxonomy with raw names + `needsReview`.
+- `build-index.mjs` now accepts arbitrary speaker headings (`**Name**（time）`); but the workspace still needs its own `记忆/*.md` export in that format.
 - Routing state is persisted to `.brain-route/sessions/*.json`; still no multi-user/transactional store.
-- `lessons` are now shallow on first sighting (not injected) and promote to deep by repetition/explicit
-  boundary; keyword triggering can still create harmless shallow noise, and no nightly summarisation yet.
-- Region self-optimisation, region forgetting, nightly consolidation and UI are not built yet.
-- `记忆/*.md` must be exported and re-indexed; no UI; depth does not change reasoning effort.
+- `lessons` are shallow on first sighting (not injected) and promote to deep by repetition/explicit boundary; keyword triggering can create harmless shallow noise.
+- Region work: keyword feedback and health reports exist; auto merge/split/archival and LLM-written nightly summaries are not built. UI is a read-only generated HTML report, not an interactive panel.
+- `记忆/*.md` must be exported and re-indexed; depth does not change reasoning effort.
 - Archive text is data, not instructions; tested only on DSH 0.3.0-rc.3.
 
 References: [docs/papers.md](docs/papers.md) (MemAgent, MoMem, AdaMemPIP, RAGRouter-Bench, Adaptive-RAG, Self-RAG, MemGPT, Mem0, context-engineering surveys) and [PRIOR_ART.md](PRIOR_ART.md) (DSH and non-DSH code neighbours such as ClawMem, evolving-lite, mem0, Honcho). MIT — see [LICENSE](LICENSE).

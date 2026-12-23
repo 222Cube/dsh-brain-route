@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 — 2026-12-23
+
+- **First-run auto-bootstrap**: if a workspace has no personal `.brain-route/taxonomy.json`
+  and no review candidate, the first pre-step runs session-shape → event clustering →
+  `.brain-route/taxonomy.json` → index rebuild. Existing seed/candidate workspaces (ours) are
+  untouched. `bootstrap.json` records the result; calls are memoized by memory snapshot.
+  Requires `记忆` exports; if no mixed sessions yet, it waits (does not overwrite the seed).
+- `build-index.mjs` speaker heading is now generic (`**Name**（time）`), not only 小悠/小汐.
+- `bootstrap.mjs` manual CLI; `autoBootstrap: false` config to turn it off.
+- Tests: 29.
+
 ## 0.7.0 — 2026-12-23
 
 - English `AGENT_GUIDE.md` for AI agents: two-track rule (old six regions active, candidate

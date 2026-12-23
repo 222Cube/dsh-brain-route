@@ -14,6 +14,16 @@ own docs are Chinese/English, but the operating instructions are for the model.
 
 If the user says “keep using the old regions”, that means the active track stays as is.
 
+## First-run auto-bootstrap (v0.7.1)
+
+In a **fresh workspace** that has `记忆/` exports but no `.brain-route/taxonomy.json` and no
+candidate, the first pre-step automatically runs session-shape → event clustering → writes that
+workspace's own `.brain-route/taxonomy.json` → rebuilds the index and uses it. `bootstrap.json`
+records the attempt per memory snapshot. `autoBootstrap: false` turns this off. A workspace with an
+existing seed/candidate (including this development workspace) is left alone. If there are no
+mixed sessions yet, it waits. Auto-generated names are raw top terms (`needsReview: true`); an LLM
+naming pass can improve them later.
+
 ## Commands (run from the workspace root)
 
 ```powershell

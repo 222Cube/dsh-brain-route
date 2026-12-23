@@ -17,6 +17,7 @@ import { loadLessons, rememberLesson, strengthAt, shallowClusters } from '../lib
 import { aggregateRegionUse, regionHealth, applyChoiceFeedback } from '../lib/region-health.js';
 import { buildNightlyReport, renderNightlyHtml } from '../nightly.mjs';
 import { denseKmeans } from '../embedding-experiment.mjs';
+import { autoBootstrapTaxonomy } from '../lib/auto-bootstrap.js';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -538,4 +539,32 @@ test('v0.7 embedding helper: dense k-means separates two tiny vector clusters', 
   assert.equal(r.labels[0], r.labels[1]);
   assert.equal(r.labels[2], r.labels[3]);
   assert.notEqual(r.labels[0], r.labels[2]);
+});
+
+test('v0.7.1 first-run auto-bootstrap derives and loads a personal taxonomy from clean memory', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-bootstrap-'));
+  fs.cpSync(path.join(process.cwd(), '记忆'), path.join(dir, '记忆'), { recursive: true });
+  const r = autoBootstrapTaxonomy(dir);
+  assert.equal(r.changed, true);
+  assert.equal(r.reason, 'activated');
+  const tax = loadWorkspaceTaxonomy(dir);
+  assert.ok(tax.regions.length >= 2);
+  assert.equal(tax.kind, 'personal-auto');
+  assert.equal(autoBootstrapTaxonomy(dir).changed, false);
+  const boot = JSON.parse(fs.readFileSync(path.join(dir, '.brain-route', 'bootstrap.json'), 'utf8'));
+  assert.equal(boot.status, 'activated');
+  assert.ok(fs.existsSync(path.join(dir, '.brain-route', 'index.json')));
+});
+
+test('v0.7.1 build-index accepts arbitrary speaker names (not only 小悠/小汐)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-speakers-'));
+  fs.mkdirSync(path.join(dir, '记忆'));
+  fs.writeFileSync(path.join(dir, '记忆', 'any.md'), [
+    '**Alice**（2026/12/23 10:00:00）', '', 'cute 卖个萌先', '', '---', '',
+    '**Bob**（2026/12/23 10:00:01）', '', '好，也爱你。', '',
+  ].join('\n'), 'utf8');
+  buildIndex(dir);
+  const idx = loadIndex(dir);
+  assert.ok(idx.entries.length >= 1);
+  assert.equal(idx.entries[0].who, 'Alice');
 });

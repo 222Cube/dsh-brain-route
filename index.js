@@ -11,6 +11,7 @@ import {
 } from './lib/router.js';
 import { buildSimpleLane } from './lib/simple-lane.js';
 import { loadLessons, rememberLesson, deepLessons } from './lib/lessons.js';
+import { autoBootstrapTaxonomy } from './lib/auto-bootstrap.js';
 
 export const name = 'brain-route';
 
@@ -132,6 +133,10 @@ export function apply(ctx, config = {}) {
       workspace = agent?.session?.header?.cwd || process.cwd();
       sid = agent?.session?.id || 'unknown';
       st = stateFor(sid, workspace);
+      if (config.autoBootstrap !== false) {
+        const boot = autoBootstrapTaxonomy(workspace);
+        if (boot.changed) trace(Boolean(config.debug), ctx, { event: 'auto-bootstrap', regions: boot.regions });
+      }
       const taxonomy = loadWorkspaceTaxonomy(workspace);
       const sig = records.map((r) => r.id || r.text).join('|');
       if (st.handled.includes(sig)) return decision;
