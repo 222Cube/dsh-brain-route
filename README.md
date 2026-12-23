@@ -4,7 +4,7 @@
 
 English | [中文](README.zh-CN.md)
 
-**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.6.2** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
+**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.6.3** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
 
 **Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default.
 
@@ -48,8 +48,10 @@ node <plugin-dir>\validate-taxonomy.mjs --workspace .
 
 Region feedback/health (v0.7 Stage B): `node <plugin-dir>\optimize-taxonomy.mjs --workspace .` writes `.brain-route/region-health.json` + `.brain-route/taxonomy.optimized.json` (keyword learning from clarify choices; report-only dormancy; never auto-overwrites). See `docs/region-health-and-feedback.md`.
 
+Nightly review (v0.7 Stage C/D): `node <plugin-dir>\nightly.mjs --workspace .` writes `.brain-route/nightly-report.json` and a read-only `.brain-route/nightly-report.html` — session shape, candidate regions, validation, region health, shallow/deep lessons and similar-shallow merge proposals. **A report, not a mutation; no model call.**
+
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (25 tests, all pass 2026-12-23).
+Tests: `test/router.test.mjs` (26 tests, all pass 2026-12-23).
 
 ## Honest limits
 

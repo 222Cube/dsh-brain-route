@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3 — 2026-12-23
+
+- v0.7 Stage C: `nightly.mjs` — local nightly review (no model call) writes
+  `.brain-route/nightly-report.json` + read-only `.brain-route/nightly-report.html`:
+  session types, candidate regions, validation, region health, deep/shallow lessons with decayed
+  strength, and merge proposals for similar shallow lessons (proposals only).
+- `shallowClusters()` groups similar shallow lessons by token Jaccard and suggests a deep candidate
+  when the group's total decayed strength reaches 3.
+- Stage D: the HTML is the read-only status page (no server; no mutation). Tests: 26.
+
 ## 0.6.2 — 2026-12-23
 
 - v0.7 Stage B: `regionUse` and choice `feedback` recorded in session state; `lib/region-health.js`.

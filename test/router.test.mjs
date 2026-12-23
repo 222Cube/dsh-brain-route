@@ -13,8 +13,9 @@ import { buildIndex } from '../build-index.mjs';
 import { classifySessions } from '../classify-sessions.mjs';
 import { buildSimpleLane, parseSessionFile, lookupTerms, findKeywordHits } from '../lib/simple-lane.js';
 import { buildCandidateTaxonomy, clusterEvents } from '../lib/taxonomy-discovery.js';
-import { loadLessons, rememberLesson, strengthAt } from '../lib/lessons.js';
+import { loadLessons, rememberLesson, strengthAt, shallowClusters } from '../lib/lessons.js';
 import { aggregateRegionUse, regionHealth, applyChoiceFeedback } from '../lib/region-health.js';
+import { buildNightlyReport, renderNightlyHtml } from '../nightly.mjs';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -508,4 +509,24 @@ test('v0.7 stage B: choice feedback learns keywords and region vitality decays b
   const learned = applyChoiceFeedback(tax, feedback);
   assert.ok(learned.changes.length > 0);
   assert.ok(learned.taxonomy.regions.find((r) => r.id === 'b').keywords.includes('xylophone'));
+});
+
+test('v0.7 stage C: nightly report groups similar shallow lessons and renders HTML', () => {
+  const dir = makeWorkspace();
+  const now = Date.UTC(2026, 11, 23, 23, 0, 0);
+  const lessons = [
+    { id: 'l1', text: '别忘记检查端口', tier: 'shallow', strength: 2, lastSeenAt: now, createdAt: now, occurrences: 2 },
+    { id: 'l2', text: '不要忘记检查端口号', tier: 'shallow', strength: 2, lastSeenAt: now, createdAt: now, occurrences: 2 },
+  ];
+  fs.mkdirSync(path.join(dir, '.brain-route'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.brain-route', 'lessons.json'), JSON.stringify(lessons), 'utf8');
+  const g = shallowClusters(lessons, now);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].count, 2);
+  const report = buildNightlyReport(dir, now);
+  assert.equal(report.lessons.shallow.length, 2);
+  assert.equal(report.lessons.mergeCandidates.length, 1);
+  const html = renderNightlyHtml(report);
+  assert.match(html, /上下文预处理 · 夜报/);
+  assert.match(html, /深（会注入）/);
 });

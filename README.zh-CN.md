@@ -4,7 +4,7 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.6.2**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.6.3**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。
 
@@ -61,8 +61,10 @@ node <plugin目录>\validate-taxonomy.mjs --workspace .
 
 分区反馈/健康（v0.7 Stage B）：`node <plugin目录>\optimize-taxonomy.mjs --workspace .` 写 `.brain-route/region-health.json` + `.brain-route/taxonomy.optimized.json`（问路选择学关键词；休眠只报告；不自动覆盖）。见 `docs/region-health-and-feedback.md`。
 
+夜间汇报（v0.7 Stage C/D）：`node <plugin目录>\nightly.mjs --workspace .` 写 `.brain-route/nightly-report.json` 和一个只读的 `.brain-route/nightly-report.html`——会话形态、候选区、验证、区健康、浅/深教训、相似浅教训合并候选。**只是报告，不改任何东西；不调模型。**
+
 配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）。
-测试：`test/router.test.mjs`（25 个，2026-12-23 全过）。
+测试：`test/router.test.mjs`（26 个，2026-12-23 全过）。
 
 ## 实话式的局限
 
