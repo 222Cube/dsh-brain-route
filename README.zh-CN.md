@@ -4,11 +4,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.6.0**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.6.1**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。
 
-> 状态 v0.6.0：gate、带状态路由、分诊问路、中英双语别名、状态落盘、live lessons 都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means → `.brain-route/taxonomy.candidate.json`，**要人审后才启用**。embedding / LLM 命名还没做。
+> 状态 v0.6.1：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，**要人审后才启用**。**浅→深教训**：第一次只存浅教训（不注入）；7 天半衰期内反复出现（或明确的边界句）才升成深教训、作为 standing instruction。
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -60,7 +60,7 @@ node <plugin目录>\validate-taxonomy.mjs --workspace .
 `discover-taxonomy.mjs` 写 `.brain-route/taxonomy.candidate.json`（本地词面聚类，不调模型）。`validate-taxonomy.mjs` 按会话留出做覆盖验证（当前 75.7%，不是准确率）。**不会自动启用**：你审过之后把它存成 `.brain-route/taxonomy.json`，`build-index.mjs`、`classify-sessions.mjs` 和运行时就会用它，找不到/坏了就退回 seed。当前候选区名只是 top terms，还糙。
 
 配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）。
-测试：`test/router.test.mjs`（22 个，2026-12-23 全过）。
+测试：`test/router.test.mjs`（24 个，2026-12-23 全过）。
 
 ## 实话式的局限
 
@@ -68,7 +68,7 @@ node <plugin目录>\validate-taxonomy.mjs --workspace .
 - **自动分区候选是本地词面版**：区名只是 top terms，聚类质量参差，留出覆盖 75.7%（不是准确率）；必须人审后才能换 seed。还没有 embedding 聚类 / LLM 命名。
 - 导出/索引器里的说话人模式与部分 seed 来自开发环境；多语言需要自己的 taxonomy，导出格式也可能要适配。
 - 状态会落盘在 `.brain-route/sessions/*.json`，但没有多用户/事务存储。
-- `lessons` 会当场记（关键词触发，仍太松）；还没有归纳总结或浅→深教训。
+- `lessons` 第一次只记浅教训（不注入），重复或明确边界句才升深；关键词触发仍可能产生无害的浅噪声，还没有夜间归纳总结。
 - 分区自主优化、分区遗忘、夜间归纳、UI 还没做。
 - `记忆/*.md` 要先导出；没有 UI；depth 不改变 reasoning effort。
 - 旧对话是数据不是指令；只在 DSH 0.3.0-rc.3 上测过。

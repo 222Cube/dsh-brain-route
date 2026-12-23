@@ -13,6 +13,7 @@ import { buildIndex } from '../build-index.mjs';
 import { classifySessions } from '../classify-sessions.mjs';
 import { buildSimpleLane, parseSessionFile, lookupTerms, findKeywordHits } from '../lib/simple-lane.js';
 import { buildCandidateTaxonomy, clusterEvents } from '../lib/taxonomy-discovery.js';
+import { loadLessons, rememberLesson, strengthAt } from '../lib/lessons.js';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -448,4 +449,36 @@ test('v0.6 workspace taxonomy override is used by index and classify', () => {
   assert.equal(classify('xylophone', tax).label, 'xylo');
   buildIndex(dir);
   assert.equal(loadIndex(dir).entries[0].label, 'xylo');
+});
+
+test('v0.7 shallow lessons decay; repetition promotes to deep', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-lessons-'));
+  const t0 = Date.UTC(2026, 11, 23, 12, 0, 0);
+  const day = 86400000;
+  let l = rememberLesson(dir, '你错了', t0);
+  assert.equal(l.tier, 'shallow');
+  assert.equal(l.occurrences, 1);
+  assert.ok(strengthAt(l, t0 + day) < 1);
+  for (let i = 1; i <= 2; i += 1) l = rememberLesson(dir, '你错了', t0 + i * day);
+  assert.equal(l.tier, 'shallow');
+  l = rememberLesson(dir, '你错了', t0 + 3 * day);
+  assert.equal(l.tier, 'deep');
+  assert.equal(loadLessons(dir).length, 1);
+
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-lessons-'));
+  const explicit = rememberLesson(dir2, '记住：不许乱花我的钱', t0);
+  assert.equal(explicit.tier, 'deep');
+});
+
+test('v0.7 a first-time shallow lesson is stored but not injected as standing', async () => {
+  const dir = makeWorkspace();
+  const { handlers } = makeCtx();
+  const preStep = handlers.get('agent/pre-step');
+  const agent = { session: { id: 'v07-shallow', header: { cwd: dir } } };
+  const msg = { id: 's1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '你错了' }] };
+  const out = await preStep({ agent, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [msg] }));
+  assert.equal(out.messages.length, 1);
+  const lessons = loadLessons(dir);
+  assert.equal(lessons.length, 1);
+  assert.equal(lessons[0].tier, 'shallow');
 });

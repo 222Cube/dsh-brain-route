@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.6.0",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, routing, bilingual aliases, simple-task lane and local candidate taxonomy discovery/validation, v0.6.0.",
+  "version": "0.6.1",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, routing, bilingual aliases, simple-task lane, candidate taxonomy and shallow/deep lessons, v0.6.1.",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -14,6 +14,7 @@
     "lib/router.js",
     "lib/simple-lane.js",
     "lib/taxonomy-discovery.js",
+    "lib/lessons.js",
     "taxonomy.json",
     "build-index.mjs",
     "classify-sessions.mjs",

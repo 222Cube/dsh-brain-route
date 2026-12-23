@@ -10,6 +10,7 @@ import {
   clarifyCandidates, parseChoice, renderClarify, loadWorkspaceTaxonomy,
 } from './lib/router.js';
 import { buildSimpleLane } from './lib/simple-lane.js';
+import { loadLessons, rememberLesson, deepLessons } from './lib/lessons.js';
 
 export const name = 'brain-route';
 
@@ -56,37 +57,6 @@ function persistState(workspace, sid, s) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ version: 1, ...s }), 'utf8');
   } catch { /* state persistence is best-effort, never breaks a turn */ }
-}
-
-function lessonsFile(workspace) {
-  return path.join(workspace, '.brain-route', 'lessons.json');
-}
-function loadLessons(workspace) {
-  try {
-    const raw = JSON.parse(fs.readFileSync(lessonsFile(workspace), 'utf8'));
-    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.lessons) ? raw.lessons : []);
-    return arr.filter((x) => x && typeof x.text === 'string' && x.text.trim());
-  } catch { return []; }
-}
-function stamp(d) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-function rememberLesson(workspace, text) {
-  try {
-    const norm = cleanText(text).slice(0, 300);
-    if (!norm) return;
-    const list = loadLessons(workspace);
-    if (list.some((x) => cleanText(x.text) === norm)) return;
-    const now = new Date();
-    list.push({
-      id: 'lesson-' + createHash('sha1').update(norm).digest('hex').slice(0, 16),
-      who: '小悠', when: stamp(now), at: now.getTime(), text: norm,
-      label: 'lessons', regions: ['lessons'], importance: 1, kind: 'lesson',
-    });
-    fs.mkdirSync(path.dirname(lessonsFile(workspace)), { recursive: true });
-    fs.writeFileSync(lessonsFile(workspace), JSON.stringify(list, null, 1), 'utf8');
-  } catch { /* best-effort */ }
 }
 
 function blockText(content) {
@@ -241,7 +211,7 @@ export function apply(ctx, config = {}) {
       if (!index) return decision;
       // Lessons live in their own store (written at correction time). Merge them
       // for retrieval, overriding same-text indexed copies (their ids differ).
-      const lessons = loadLessons(workspace);
+      const lessons = deepLessons(loadLessons(workspace));
       let entries = index.entries;
       if (lessons.length) {
         const lessonTexts = new Set(lessons.map((l) => cleanText(l.text)));

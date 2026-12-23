@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 — 2026-12-23
+
+- v0.7 Stage A: shallow → deep lessons via `lib/lessons.js`.
+  - First sighting = **shallow** (strength 1, 7-day half-life), stored but **not injected** as a
+    standing instruction. Repeats within the decay window add strength; at ≥3 it promotes to **deep**
+    (3650-day half-life, importance 1) and is injected.
+  - Explicit boundaries (`记住 / 记一下 / 不许 / 不要叫我 …`) promote immediately.
+  - Existing manual general lessons (scope=general) normalize to deep. Lesson block is now generic
+    "Standing lessons from the user" (no personal name).
+- Tests: 24.
+
 ## 0.6.0 — 2026-12-23
 
 - **v0.6 main line complete**: local candidate taxonomy discovery from mixed sessions + validation +
