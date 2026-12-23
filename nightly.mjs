@@ -19,7 +19,7 @@ export function buildNightlyReport(workspace, now = Date.now()) {
   const lessons = loadLessons(workspace);
   const states = loadSessionStates(workspace);
   const types = readJson(path.join(br, 'session-types.json'));
-  const candidate = readJson(path.join(br, 'taxonomy.candidate.json'));
+  const candidate = readJson(path.join(br, 'taxonomy.candidate.named.json')) || readJson(path.join(br, 'taxonomy.candidate.json'));
   const validation = readJson(path.join(br, 'taxonomy-validation.json'));
   const health = regionHealth(taxonomy, states, now);
   return {

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 — 2026-12-23
+
+- English `AGENT_GUIDE.md` for AI agents: two-track rule (old six regions active, candidate
+  testbed only), commands, optional embedding, LLM naming flow.
+- `name-taxonomy.mjs`: composes an English prompt, applies an LLM JSON reply to a **copy**
+  (`.brain-route/taxonomy.candidate.named.json`). No activation.
+- Optional embedding experiment: `embedding-experiment.mjs` + `@huggingface/transformers`
+  optionalDependencies + `Xenova/multilingual-e5-small` (q8 ONNX, 384-dim). Downloads via
+  hf-mirror; falls back to lexical when not installed.
+- First 4-fold by-session experiment: **embedding coverage 83.5% vs lexical 75.7%**
+  (same folds; embedding input truncated to 200 chars/128 tokens, so not a strict controlled
+  comparison). Writes `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`;
+  **neither is active**.
+- Tests: 27.
+
 ## 0.6.3 — 2026-12-23
 
 - v0.7 Stage C: `nightly.mjs` — local nightly review (no model call) writes

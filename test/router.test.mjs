@@ -16,6 +16,7 @@ import { buildCandidateTaxonomy, clusterEvents } from '../lib/taxonomy-discovery
 import { loadLessons, rememberLesson, strengthAt, shallowClusters } from '../lib/lessons.js';
 import { aggregateRegionUse, regionHealth, applyChoiceFeedback } from '../lib/region-health.js';
 import { buildNightlyReport, renderNightlyHtml } from '../nightly.mjs';
+import { denseKmeans } from '../embedding-experiment.mjs';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -529,4 +530,12 @@ test('v0.7 stage C: nightly report groups similar shallow lessons and renders HT
   const html = renderNightlyHtml(report);
   assert.match(html, /上下文预处理 · 夜报/);
   assert.match(html, /深（会注入）/);
+});
+
+test('v0.7 embedding helper: dense k-means separates two tiny vector clusters', () => {
+  const r = denseKmeans([[1, 0], [0.99, 0.01], [0, 1], [0.01, 0.99]], 2);
+  assert.equal(r.k, 2);
+  assert.equal(r.labels[0], r.labels[1]);
+  assert.equal(r.labels[2], r.labels[3]);
+  assert.notEqual(r.labels[0], r.labels[2]);
 });
