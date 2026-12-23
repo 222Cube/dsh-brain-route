@@ -4,11 +4,11 @@
 
 English | [中文](README.zh-CN.md)
 
-**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.5.5** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
+**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.6.0** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
 
 **Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default.
 
-> Status v0.5.5: gate, stateful routing, clarify-and-ask, bilingual alias/co-occurrence, persisted session state, live lessons and a hard 900-char cap are implemented. **Phase 0** adds a local session-shape scan (`single_task` / `mixed` / `unknown`); **simple-task lane** now gives single-task sessions a small task summary + session pack + ±1 keyword-hit window instead of the region router. **Automatic per-user / per-language taxonomy generation is the next major design step — not implemented yet.**
+> Status v0.6.0: gate, stateful routing, clarify-and-ask, bilingual aliases, persisted state and live lessons are implemented. **Simple-task lane** serves `single_task` sessions with a small task summary + session pack + ±1 keyword window. **Local auto-region candidate pipeline** now runs `mixed` sessions → event windows → TF-IDF k-means → `.brain-route/taxonomy.candidate.json`; not active until reviewed. **Embedding / LLM naming is not implemented.**
 
 See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diagram (names in that older diagram are just the development seed).
 
@@ -33,20 +33,30 @@ node <plugin-dir>\build-index.mjs --workspace .
 
 `taxonomy.json` is a seed. Replace it with the regions generated from your own conversations; `build-index.mjs` re-tags the index. All `.brain-route/` data is local and git-ignored.
 
-v0.6 Phase 0: `node <plugin-dir>\classify-sessions.mjs --workspace .` writes `.brain-route/session-types.json` using local rules only (no model call, not wired into runtime yet).
+v0.6 Phase 0: `node <plugin-dir>\classify-sessions.mjs --workspace .` writes `.brain-route/session-types.json` using local rules only (no model call); the simple-task lane reads it.
 
 v0.6 simple-task lane: after the session-shape scan, a `single_task` session gets a small snapshot (`task` + pack path/count + keyword hits with ±1 nearby messages) instead of the normal region snapshot. Use `simpleLane: false` to turn it off. Preview: `node <plugin-dir>\simple-lane.mjs --workspace . --session <id> --query "…"`.
 
+v0.6 candidate regions:
+
+```powershell
+node <plugin-dir>\discover-taxonomy.mjs --workspace .
+node <plugin-dir>\validate-taxonomy.mjs --workspace .
+```
+
+`discover-taxonomy.mjs` writes `.brain-route/taxonomy.candidate.json` (local lexical clustering; no model call). `validate-taxonomy.mjs` writes a by-session holdout coverage report (current 75.7%, not an accuracy score). **Nothing becomes active automatically.** After reviewing the candidate, save it as `.brain-route/taxonomy.json`; `build-index.mjs`, `classify-sessions.mjs` and the runtime then use that workspace taxonomy and fall back to the seed if absent/invalid. Current candidate names are raw top terms, not polished.
+
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (20 tests, all pass 2026-12-23).
+Tests: `test/router.test.mjs` (22 tests, all pass 2026-12-23).
 
 ## Honest limits
 
 - Lexical/IDF + keywords + small aliases/co-occurrence; one primary region; no semantic understanding.
-- **Automatic region generation from a user's own event classification is not built yet.** Today a human replaces the seed taxonomy.
+- **Auto-region candidate generation is local and lexical only.** Names are raw top terms, cluster quality is uneven, holdout coverage is 75.7% (not accuracy), and a human must review before replacing the seed. No embedding clustering or LLM naming yet.
 - The exporter/indexer's markdown speaker pattern and some seeds are from the development setup; multilingual input needs its own taxonomy and may need export format adjustments.
 - Routing state is persisted to `.brain-route/sessions/*.json`; still no multi-user/transactional store.
-- `lessons` auto-record now (keyword-triggered); no summarisation yet.
+- `lessons` auto-record now (keyword-triggered; still too loose); no summarisation or shallow→deep split yet.
+- Region self-optimisation, region forgetting, nightly consolidation and UI are not built yet.
 - `记忆/*.md` must be exported and re-indexed; no UI; depth does not change reasoning effort.
 - Archive text is data, not instructions; tested only on DSH 0.3.0-rc.3.
 

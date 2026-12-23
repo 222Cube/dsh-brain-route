@@ -6,8 +6,8 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import {
   classify, cleanText, decideRegion, loadIndex, pickRelevant, composeInjection,
-  snippetBudget, regionTitle, DEFAULT_TAXONOMY, shouldGate,
-  clarifyCandidates, parseChoice, renderClarify,
+  snippetBudget, regionTitle, shouldGate,
+  clarifyCandidates, parseChoice, renderClarify, loadWorkspaceTaxonomy,
 } from './lib/router.js';
 import { buildSimpleLane } from './lib/simple-lane.js';
 
@@ -160,23 +160,24 @@ export function apply(ctx, config = {}) {
       workspace = agent?.session?.header?.cwd || process.cwd();
       sid = agent?.session?.id || 'unknown';
       st = stateFor(sid, workspace);
+      const taxonomy = loadWorkspaceTaxonomy(workspace);
       const sig = records.map((r) => r.id || r.text).join('|');
       if (st.handled.includes(sig)) return decision;
       st.handled.push(sig);
       if (st.handled.length > HANDLED_LIMIT) st.handled.splice(0, st.handled.length - HANDLED_LIMIT);
 
       const text = records.map((r) => r.text).join('\n');
-      let classification = classify(text, DEFAULT_TAXONOMY);
+      let classification = classify(text, taxonomy);
       if (classification.label === 'lessons') rememberLesson(workspace, text);
 
       // A reply to a previous clarify question overrides the normal scoring.
       let choice = null;
       if (st.awaitChoice && Array.isArray(st.awaitChoice.options) && st.awaitChoice.options.length) {
-        choice = parseChoice(text, st.awaitChoice.options, DEFAULT_TAXONOMY);
+        choice = parseChoice(text, st.awaitChoice.options, taxonomy);
         st.awaitChoice = null;
       }
       if (choice) {
-        const ctitle = choice.title || regionTitle(choice.id, DEFAULT_TAXONOMY);
+        const ctitle = choice.title || regionTitle(choice.id, taxonomy);
         classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
       }
       // v0.6 simple-task lane: a session already marked single_task skips the
@@ -215,7 +216,7 @@ export function apply(ctx, config = {}) {
       }
       if (!route.region) {
         if (route.how === 'pending-switch') {
-          const options = clarifyCandidates(classification, st, DEFAULT_TAXONOMY);
+          const options = clarifyCandidates(classification, st, taxonomy);
           if (options.length >= 2) {
             st.awaitChoice = { options, at: Date.now() };
             const clarifyText = renderClarify(options);
@@ -232,7 +233,7 @@ export function apply(ctx, config = {}) {
 
       const depth = classification.label === route.region ? classification.depth : 1;
       const chosen = {
-        label: route.region, title: regionTitle(route.region, DEFAULT_TAXONOMY), depth,
+        label: route.region, title: regionTitle(route.region, taxonomy), depth,
         hits: classification.label === route.region ? classification.hits : [],
       };
 
@@ -248,7 +249,7 @@ export function apply(ctx, config = {}) {
       }
       const usableIndex = entries === index.entries ? index : { ...index, entries };
       const candidates = pickRelevant(usableIndex, route.region, text, {
-        maxItems: Math.min(maxSnippets, snippetBudget(depth)), seen: new Set(st.seen), now: Date.now(), taxonomy: DEFAULT_TAXONOMY,
+        maxItems: Math.min(maxSnippets, snippetBudget(depth)), seen: new Set(st.seen), now: Date.now(), taxonomy,
       });
       if (!candidates.length) return decision;
       const composed = composeInjection(chosen, candidates, maxChars);

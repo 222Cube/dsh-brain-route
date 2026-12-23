@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.5.5",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, stateful brain-region routing, clarify-and-ask, bilingual aliases, simple-task lane, persisted state and live lessons, v0.5.5.",
+  "version": "0.6.0",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, routing, bilingual aliases, simple-task lane and local candidate taxonomy discovery/validation, v0.6.0.",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -13,10 +13,13 @@
     "index.js",
     "lib/router.js",
     "lib/simple-lane.js",
+    "lib/taxonomy-discovery.js",
     "taxonomy.json",
     "build-index.mjs",
     "classify-sessions.mjs",
     "simple-lane.mjs",
+    "discover-taxonomy.mjs",
+    "validate-taxonomy.mjs",
     "cordis.patch.yml",
     "locale",
     "icon.svg",

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 — 2026-12-23
+
+- **v0.6 main line complete**: local candidate taxonomy discovery from mixed sessions + validation +
+  reviewed per-workspace taxonomy override.
+- `lib/taxonomy-discovery.js`: 12-message event windows, stopword/IDF filtering, deterministic
+  spherical k-means → 8 candidate regions from 16 mixed sessions / 1,038 events (1,037 clustered).
+- `discover-taxonomy.mjs` writes `.brain-route/taxonomy.candidate.json` (not auto-activated);
+  `validate-taxonomy.mjs` does 4-fold by-session holdout: 786/1,038 = 75.7% coverage (not accuracy).
+- `loadWorkspaceTaxonomy()`: a reviewed `.brain-route/taxonomy.json` overrides the seed and is used by
+  build-index / classify-sessions / runtime; invalid or missing → fallback to seed.
+- Candidate titles are raw top terms (rough); no embedding clustering or LLM naming yet.
+- Tests: 22. Candidate and validation reports are local (`.brain-route/`).
+
 ## 0.5.5 — 2026-12-23
 
 - Bilingual (Chinese + English) synonym aliases + English taxonomy keywords; English queries now

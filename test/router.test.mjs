@@ -7,11 +7,12 @@ import {
   classify, cleanText, tokenize, decideRegion, pickRelevant, composeInjection,
   renderInjection, snippetBudget, loadIndex, shouldGate, halfLifeDaysFor,
   clarifyCandidates, parseChoice, renderClarify, expandAliases, buildCooccur,
-  classifySessionShape,
+  classifySessionShape, loadWorkspaceTaxonomy,
 } from '../lib/router.js';
 import { buildIndex } from '../build-index.mjs';
 import { classifySessions } from '../classify-sessions.mjs';
 import { buildSimpleLane, parseSessionFile, lookupTerms, findKeywordHits } from '../lib/simple-lane.js';
+import { buildCandidateTaxonomy, clusterEvents } from '../lib/taxonomy-discovery.js';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -413,4 +414,38 @@ test('v0.6 simple lane: single_task session gets summary, pack and ±window hits
   const out = await preStep({ agent, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [msg] }));
   assert.equal(out.messages.length, 2);
   assert.match(out.messages[0].content[0].text, /^<brain-route>\nmode: simple-task/);
+});
+
+test('v0.6 phase 2: local event clustering builds a candidate taxonomy', () => {
+  const a = ['视频', '抽帧', '帧数', '压缩'];
+  const b = ['账本', '余额', '花费', '预算'];
+  const events = [
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `a${i}`, tokens: a, text: '视频 抽帧', when: 't', who: 'u', file: 'f' })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `b${i}`, tokens: b, text: '余额 花费', when: 't', who: 'u', file: 'f' })),
+  ];
+  const c = clusterEvents(events, { k: 2 });
+  assert.equal(c.clusters.length, 2);
+  assert.deepEqual(c.clusters.map((x) => x.size).sort(), [4, 4]);
+  const cand = buildCandidateTaxonomy(events, { k: 2 });
+  assert.equal(cand.kind, 'candidate');
+  const kws = cand.regions.flatMap((r) => r.keywords);
+  assert.ok(kws.includes('抽帧'));
+  assert.ok(kws.includes('余额'));
+});
+
+test('v0.6 workspace taxonomy override is used by index and classify', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-tax-'));
+  fs.mkdirSync(path.join(dir, '.brain-route'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '记忆'));
+  fs.writeFileSync(path.join(dir, '.brain-route', 'taxonomy.json'), JSON.stringify({
+    version: 1, regions: [{ id: 'xylo', title: '木琴区', keywords: ['xylophone', '木琴'] }],
+  }), 'utf8');
+  fs.writeFileSync(path.join(dir, '记忆', 'x.md'), [
+    '**小悠**（2026/12/23 10:00:00）', '', 'xylophone 木琴怎么修', '',
+  ].join('\n'), 'utf8');
+  const tax = loadWorkspaceTaxonomy(dir);
+  assert.equal(tax.regions[0].id, 'xylo');
+  assert.equal(classify('xylophone', tax).label, 'xylo');
+  buildIndex(dir);
+  assert.equal(loadIndex(dir).entries[0].label, 'xylo');
 });

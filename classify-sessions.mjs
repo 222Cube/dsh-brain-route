@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanText, classifySessionShape } from './lib/router.js';
+import { cleanText, classifySessionShape, loadWorkspaceTaxonomy } from './lib/router.js';
 
 function textsFrom(raw) {
   const heading = /^\*\*(.+?)\*\*（([^）]+)）\s*$/gm;
@@ -28,11 +28,12 @@ export function classifySessions(workspace, outFile = path.join(workspace, '.bra
   const memoryDir = path.join(workspace, '记忆');
   if (!fs.existsSync(memoryDir)) throw new Error(`classify-sessions: no 记忆 directory at ${memoryDir}`);
   const files = fs.readdirSync(memoryDir).filter((f) => f.endsWith('.md') && f !== 'README.md').sort();
+  const taxonomy = loadWorkspaceTaxonomy(workspace);
   const sessions = [];
   const counts = { single_task: 0, mixed: 0, unknown: 0 };
   for (const file of files) {
     const raw = fs.readFileSync(path.join(memoryDir, file), 'utf8');
-    const result = classifySessionShape(textsFrom(raw));
+    const result = classifySessionShape(textsFrom(raw), taxonomy);
     counts[result.type] = (counts[result.type] || 0) + 1;
     sessions.push({ file, ...result });
   }

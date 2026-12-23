@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { classify, cleanText, ROUTER_TUNING, buildCooccur } from './lib/router.js';
+import { classify, cleanText, ROUTER_TUNING, buildCooccur, loadWorkspaceTaxonomy } from './lib/router.js';
 
 function importanceOf(text) {
   if (/(决定|约定|定稿|结论|记住|别忘了|以后|下次|一定|必须|不要|最重要)/.test(text)) return 0.9;
@@ -25,6 +25,7 @@ export function buildIndex(workspace, outFile = path.join(workspace, '.brain-rou
     .sort();
 
   const entries = [];
+  const taxonomy = loadWorkspaceTaxonomy(workspace);
   let total = 0;
   let skipped = 0;
   const labelCounts = {};
@@ -47,7 +48,7 @@ export function buildIndex(workspace, outFile = path.join(workspace, '.brain-rou
       if (text.length < 2) { skipped += 1; continue; }
       total += 1;
 
-      const c = classify(text);
+      const c = classify(text, taxonomy);
       const counts = c.ranked.filter((r) => r.score >= ROUTER_TUNING.accept).map((r) => r.id);
       const label = c.label;
       labelCounts[label] = (labelCounts[label] || 0) + 1;
