@@ -9,6 +9,7 @@ import {
   snippetBudget, regionTitle, DEFAULT_TAXONOMY, shouldGate,
   clarifyCandidates, parseChoice, renderClarify,
 } from './lib/router.js';
+import { buildSimpleLane } from './lib/simple-lane.js';
 
 export const name = 'brain-route';
 
@@ -24,7 +25,7 @@ function stateFile(workspace, sid) {
   return path.join(workspace, '.brain-route', 'sessions', safeSid(sid) + '.json');
 }
 function freshState() {
-  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null };
+  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [] };
 }
 function normalizeState(raw) {
   const s = freshState();
@@ -35,6 +36,7 @@ function normalizeState(raw) {
   s.seen = Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string').slice(-SEEN_LIMIT) : [];
   s.handled = Array.isArray(raw.handled) ? raw.handled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
   s.pendingReinject = raw.pendingReinject === true;
+  s.simpleSeen = Array.isArray(raw.simpleSeen) ? raw.simpleSeen.filter((x) => typeof x === 'string').slice(-100) : [];
   if (raw.awaitChoice && Array.isArray(raw.awaitChoice.options)) {
     s.awaitChoice = { options: raw.awaitChoice.options.filter((o) => o && typeof o.id === 'string').slice(0, 2).map((o) => ({ id: o.id, title: String(o.title || o.id), score: Number(o.score) || 0 })) };
   }
@@ -137,6 +139,7 @@ export function apply(ctx, config = {}) {
       const s = stateFor(sid, workspace);
       s.seen = [];
       s.handled = [];
+      s.simpleSeen = [];
       s.pendingReinject = true;
       persistState(workspace, sid, s);
     } catch (error) {
@@ -175,6 +178,26 @@ export function apply(ctx, config = {}) {
       if (choice) {
         const ctitle = choice.title || regionTitle(choice.id, DEFAULT_TAXONOMY);
         classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
+      }
+      // v0.6 simple-task lane: a session already marked single_task skips the
+      // heavy region router; deliver task summary + session pack + lookup hits.
+      if (!choice && classification.label !== 'lessons' && config.simpleLane !== false) {
+        const simple = buildSimpleLane(workspace, sid, text, { maxChars });
+        if (simple && simple.text) {
+          if (!st.pendingReinject && shouldGate(text)) return decision;
+          const shash = createHash('sha1').update(simple.text).digest('hex').slice(0, 16);
+          if (!st.simpleSeen.includes(shash)) {
+            st.simpleSeen.push(shash);
+            if (st.simpleSeen.length > 100) st.simpleSeen.splice(0, st.simpleSeen.length - 100);
+            st.pendingRegion = null;
+            st.pendingCount = 0;
+            st.pendingReinject = false;
+            const smessages = [...decision.messages];
+            smessages.splice(records[records.length - 1].index, 0, brainRouteMessage(simple.text));
+            trace(Boolean(config.debug), ctx, { event: 'simple-lane', chars: simple.text.length, hits: simple.hits });
+            return { ...decision, messages: smessages };
+          }
+        }
       }
       let route = decideRegion(classification, st, text);
       if (choice) {

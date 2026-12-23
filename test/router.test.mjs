@@ -10,6 +10,8 @@ import {
   classifySessionShape,
 } from '../lib/router.js';
 import { buildIndex } from '../build-index.mjs';
+import { classifySessions } from '../classify-sessions.mjs';
+import { buildSimpleLane, parseSessionFile, lookupTerms, findKeywordHits } from '../lib/simple-lane.js';
 import { apply } from '../index.js';
 
 test('classify the five show cases', () => {
@@ -62,6 +64,11 @@ test('a correction goes to lessons with high importance', () => {
 test('v0.5 alias expansion helps a synonym route; co-occurrence is generated locally', () => {
   assert.equal(classify('这个怎么瘦身').label, 'work');
   assert.ok(expandAliases('省token').includes('视频'));
+  assert.equal(classify('save tokens for this video').label, 'work');
+  assert.equal(classify('what is my balance?').label, 'budget');
+  assert.equal(classify('I love you').label, 'cute');
+  assert.equal(classify('do you remember our old chats?').label, 'memory');
+  assert.equal(classify("let's debug this code").label, 'work');
   const co = buildCooccur(Array.from({ length: 5 }, () => ({ text: '测试 通过' })));
   assert.deepEqual(co['测试'][0], ['通过', 5]);
 });
@@ -333,7 +340,7 @@ test('v0.5 pending route emits a clarify snapshot and a 1/2 reply chooses the re
 
   const u1 = { id: 'c1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'videokit' }] };
   await preStep({ agent, step: 1, signal }, nextWith([u1]));
-  const ambiguous = { id: 'c2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '测试狐娘' }] };
+  const ambiguous = { id: 'c2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '卖萌插件' }] };
   const asked = await preStep({ agent, step: 1, signal }, nextWith([ambiguous]));
   assert.equal(asked.messages.length, 2);
   assert.match(asked.messages[0].content[0].text, /route: unclear/);
@@ -344,4 +351,66 @@ test('v0.5 pending route emits a clarify snapshot and a 1/2 reply chooses the re
   const chosen = await preStep({ agent, step: 1, signal }, nextWith([answer]));
   assert.equal(chosen.messages.length, 2);
   assert.match(chosen.messages[0].content[0].text, /region: cute/);
+});
+
+function makeSingleTaskWorkspace() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-simple-'));
+  fs.mkdirSync(path.join(dir, '记忆'), { recursive: true });
+  const sid = 'session-abcd1234-0000-4000-8000-000000000001';
+  const file = '2026-12-23_abcd1234.md';
+  fs.writeFileSync(path.join(dir, '记忆', file), [
+    '# 会话 abcd1234',
+    '',
+    '**小悠**（2026/12/23 10:00:00）',
+    '',
+    '请帮我修 videokit 抽帧的 bug，重复的关键帧太多了。',
+    '',
+    '---',
+    '',
+    '**小汐**（2026/12/23 10:00:01）',
+    '',
+    '好，我先看 videokit 的抽帧代码和测试。',
+    '',
+    '---',
+    '',
+    '**小悠**（2026/12/23 10:00:02）',
+    '',
+    '抽帧重复该怎么去掉？',
+    '',
+    '---',
+    '',
+    '**小汐**（2026/12/23 10:00:03）',
+    '',
+    '我会用 dHash 去重，然后再跑一次测试。',
+    '',
+  ].join('\n'), 'utf8');
+  classifySessions(dir);
+  return { dir, sid, file };
+}
+
+test('v0.6 simple lane: single_task session gets summary, pack and ±window hits', async () => {
+  const { dir, sid, file } = makeSingleTaskWorkspace();
+  const report = JSON.parse(fs.readFileSync(path.join(dir, '.brain-route', 'session-types.json'), 'utf8'));
+  assert.equal(report.sessions.find((s) => s.file === file).type, 'single_task');
+  const parsed = parseSessionFile(fs.readFileSync(path.join(dir, '记忆', file), 'utf8'));
+  assert.equal(parsed.messages.length, 4);
+  assert.ok(lookupTerms('抽帧重复怎么修？').includes('抽帧'));
+  const hits = findKeywordHits(parsed.messages, ['抽帧'], { window: 1, maxHits: 2 });
+  assert.ok(hits[0].context.length >= 2);
+
+  const pack = buildSimpleLane(dir, sid, '抽帧重复怎么修？');
+  assert.ok(pack);
+  assert.match(pack.text, /^<brain-route>\nmode: simple-task/);
+  assert.match(pack.text, /pack: 记忆\//);
+  assert.match(pack.text, /lookup: .*抽帧/);
+  assert.match(pack.text, /▶ /);
+  assert.ok(pack.text.length <= 900);
+
+  const { handlers } = makeCtx();
+  const preStep = handlers.get('agent/pre-step');
+  const agent = { session: { id: sid, header: { cwd: dir } } };
+  const msg = { id: 's1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '抽帧重复怎么修？' }] };
+  const out = await preStep({ agent, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [msg] }));
+  assert.equal(out.messages.length, 2);
+  assert.match(out.messages[0].content[0].text, /^<brain-route>\nmode: simple-task/);
 });

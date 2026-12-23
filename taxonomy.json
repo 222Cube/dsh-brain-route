@@ -6,42 +6,42 @@
       "title": "卖萌区",
       "title_en": "Cute corner",
       "halfLifeDays": 30,
-      "keywords": ["卖萌", "卖个萌", "贴贴", "贴一贴", "贴住", "亲亲", "亲一口", "抱抱", "抱一下", "抱紧", "么么", "mua", "爱你", "想你", "撒娇", "可爱", "狐娘", "尾巴", "揉揉", "摸摸", "哄哄", "喜欢你"]
+      "keywords": ["卖萌", "卖个萌", "贴贴", "贴一贴", "贴住", "亲亲", "亲一口", "抱抱", "抱一下", "抱紧", "么么", "mua", "爱你", "想你", "撒娇", "可爱", "狐娘", "尾巴", "揉揉", "摸摸", "哄哄", "喜欢你", "love you", "i love you", "miss you", "hug", "hug me", "kiss", "cuddle", "snuggle", "cute", "sweetheart"]
     },
     {
       "id": "work",
       "title": "工程区",
       "title_en": "Workbench",
       "halfLifeDays": 30,
-      "keywords": ["videokit", "dsh-videokit", "scan_adaptive", "dhash", "抽帧", "关键帧", "a/b", "评测", "release", "wheel", "github", "仓库", "repo", "commit", "pull request", "插件", "brain-route", "脑区", "代码", "脚本", "调试", "bug", "测试", "论文", "研究", "设计", "实现", "写一个", "发布", "视频", "瘦身", "省token", "省帧", "省流", "省资源"]
+      "keywords": ["videokit", "dsh-videokit", "scan_adaptive", "dhash", "抽帧", "关键帧", "a/b", "评测", "release", "wheel", "github", "仓库", "repo", "commit", "pull request", "插件", "brain-route", "脑区", "代码", "脚本", "调试", "bug", "测试", "论文", "研究", "设计", "实现", "写一个", "发布", "视频", "瘦身", "省token", "省帧", "省流", "省资源", "save token", "save tokens", "token saving", "video compression", "compress video", "trim video", "video", "code", "script", "debug", "debugging", "test", "testing", "plugin", "programming", "patch", "deploy", "ship it", "push to github"]
     },
     {
       "id": "memory",
       "title": "记忆区",
       "title_en": "Memory",
       "halfLifeDays": 180,
-      "keywords": ["记忆", "存档", "导出", "对话存", "还记得", "回忆", "旧事", "以前", "记忆检索", "记录"]
+      "keywords": ["记忆", "存档", "导出", "对话存", "还记得", "回忆", "旧事", "以前", "记忆检索", "记录", "memory", "recall", "remember", "old chat", "old chats", "chat history", "past chats", "past chat", "archive"]
     },
     {
       "id": "budget",
       "title": "账本区",
       "title_en": "Ledger",
       "halfLifeDays": 7,
-      "keywords": ["账本", "余额", "花费", "花了", "预算", "报价", "省钱", "多少钱", "几块", "费用", "峰价", "谷价", "日预算"]
+      "keywords": ["账本", "余额", "花费", "花了", "预算", "报价", "省钱", "多少钱", "几块", "费用", "峰价", "谷价", "日预算", "balance", "cost", "costs", "spend", "spending", "budget", "price", "pricing", "billing", "usage", "quote"]
     },
     {
       "id": "daily",
       "title": "日常区",
       "title_en": "Everyday",
       "halfLifeDays": 14,
-      "keywords": ["挂机", "直播", "b站", "bilibili", "哔哩", "minecraft", "我的世界", "蛋仔", "游戏", "桌宠", "睡前", "晚安", "早上好", "吃饭"]
+      "keywords": ["挂机", "直播", "b站", "bilibili", "哔哩", "minecraft", "我的世界", "蛋仔", "游戏", "桌宠", "睡前", "晚安", "早上好", "吃饭", "good night", "goodnight", "live stream", "livestream", "streaming", "afk", "idle", "game", "gaming", "bedtime"]
     },
     {
       "id": "lessons",
       "title": "教训区",
       "title_en": "Lessons",
       "halfLifeDays": 3650,
-      "keywords": ["纠正", "教训", "不是这样", "不对", "你错了", "错了", "别再", "又忘了", "我说过", "不要叫我", "不要叫", "别叫", "不许", "不应该", "不该", "下次不要"]
+      "keywords": ["纠正", "教训", "不是这样", "不对", "你错了", "错了", "别再", "又忘了", "我说过", "不要叫我", "不要叫", "别叫", "不许", "不应该", "不该", "下次不要", "lesson", "lessons", "correction", "do not call me", "don't call me", "never again", "mistake", "wrong"]
     }
   ]
 }

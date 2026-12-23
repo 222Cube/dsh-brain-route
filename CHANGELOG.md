@@ -1,11 +1,23 @@
 # Changelog
 
+## 0.5.5 — 2026-12-23
+
+- Bilingual (Chinese + English) synonym aliases + English taxonomy keywords; English queries now
+  route. Keyword matching respects ASCII word boundaries.
+- v0.6 simple-task lane: when a session is `single_task`, the pre-step injects a compact snapshot
+  (`task` summary + session pack path/count + keyword hits with ±1 messages) instead of the
+  region router. `simpleLane: false` disables it.
+- New `lib/simple-lane.js` + `simple-lane.mjs` preview CLI; `simpleSeen` dedupe state.
+- After the bilingual taxonomy: 43 sessions → single_task 2, mixed 16, unknown 25; index 2,308
+  primary-labeled entries; co-occurrence 3,836 terms.
+- Tests: 20.
+
 ## 0.5.4 — 2026-12-23
 
 - v0.6 Phase 0: `classifySessionShape()` + `classify-sessions.mjs` — decide locally whether a
   session is `single_task`, `mixed`, or `unknown`, and write `.brain-route/session-types.json`.
   No model call and not wired into runtime yet.
-- On the current 43 exported sessions: single_task 3, mixed 15, unknown 25 (mostly tiny sessions).
+- On the then-current 43 exported sessions: single_task 3, mixed 15, unknown 25.
 - Tests: 19.
 
 ## 0.5.3 — 2026-12-22
