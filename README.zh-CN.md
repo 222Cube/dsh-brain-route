@@ -4,11 +4,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.5.3**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.5.4**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。没有第二次模型调用，不训练、不调 embedding、不改推理档，全部本地。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。
 
-> 状态 v0.5.2：gate、带状态路由、分诊问路、同义/共现扩展、会话状态落盘、live lessons、900 字符硬上限都已实现。**按用户/语言自动生成整套区域，是下一步的大设计——还没实现。**
+> 状态 v0.5.4：gate、带状态路由、分诊问路、同义/共现扩展、会话状态落盘、live lessons、900 字符硬上限都已实现。**Phase 0** 加了本地会话形态扫描（`single_task` / `mixed` / `unknown`）。**按用户/语言自动生成整套区域，是下一步的大设计——还没实现。**
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -46,8 +46,10 @@ node <plugin目录>\build-index.mjs --workspace .
 `taxonomy.json` 是种子；换成你自己会话生成的那套后，重跑 `build-index.mjs` 即可。
 所有 `.brain-route/` 数据都在本地、git-ignored。
 
+v0.6 Phase 0：`node <plugin目录>\classify-sessions.mjs --workspace .` 用本地规则写 `.brain-route/session-types.json`（不调模型，也还没接进运行时）。
+
 配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）。
-测试：`test/router.test.mjs`（18 个，2026-12-22 全过）。
+测试：`test/router.test.mjs`（19 个，2026-12-23 全过）。
 
 ## 实话式的局限
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.4 — 2026-12-23
+
+- v0.6 Phase 0: `classifySessionShape()` + `classify-sessions.mjs` — decide locally whether a
+  session is `single_task`, `mixed`, or `unknown`, and write `.brain-route/session-types.json`.
+  No model call and not wired into runtime yet.
+- On the current 43 exported sessions: single_task 3, mixed 15, unknown 25 (mostly tiny sessions).
+- Tests: 19.
+
 ## 0.5.3 — 2026-12-22
 
 - De-personalise the READMEs, locale descriptions and pitch: regions are **per-user**, to be

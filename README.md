@@ -4,11 +4,11 @@
 
 English | [中文](README.zh-CN.md)
 
-**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.5.3** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
+**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.5.4** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. No extra model call, no training, no embeddings, no reasoning-effort change. Pure local.
 
 **Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default.
 
-> Status v0.5.2: gate, stateful routing, clarify-and-ask, alias/co-occurrence, persisted session state, live lessons and a hard 900-char cap are implemented. **Automatic per-user / per-language taxonomy generation is the next major design step — not implemented yet.**
+> Status v0.5.4: gate, stateful routing, clarify-and-ask, alias/co-occurrence, persisted session state, live lessons and a hard 900-char cap are implemented. **Phase 0** now adds a local session-shape scan (`single_task` / `mixed` / `unknown`). **Automatic per-user / per-language taxonomy generation is the next major design step — not implemented yet.**
 
 See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diagram (names in that older diagram are just the development seed).
 
@@ -33,8 +33,10 @@ node <plugin-dir>\build-index.mjs --workspace .
 
 `taxonomy.json` is a seed. Replace it with the regions generated from your own conversations; `build-index.mjs` re-tags the index. All `.brain-route/` data is local and git-ignored.
 
+v0.6 Phase 0: `node <plugin-dir>\classify-sessions.mjs --workspace .` writes `.brain-route/session-types.json` using local rules only (no model call, not wired into runtime yet).
+
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false).
-Tests: `test/router.test.mjs` (18 tests, all pass 2026-12-22).
+Tests: `test/router.test.mjs` (19 tests, all pass 2026-12-23).
 
 ## Honest limits
 

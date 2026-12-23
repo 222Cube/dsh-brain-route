@@ -7,6 +7,7 @@ import {
   classify, cleanText, tokenize, decideRegion, pickRelevant, composeInjection,
   renderInjection, snippetBudget, loadIndex, shouldGate, halfLifeDaysFor,
   clarifyCandidates, parseChoice, renderClarify, expandAliases, buildCooccur,
+  classifySessionShape,
 } from '../lib/router.js';
 import { buildIndex } from '../build-index.mjs';
 import { apply } from '../index.js';
@@ -73,6 +74,17 @@ test('v0.5 clarify candidates/choice parsing', () => {
   assert.equal(parseChoice('工程区', options).id, 'work');
   assert.equal(parseChoice('算了', options), null);
   assert.match(renderClarify(options), /route: unclear/);
+});
+
+test('v0.6 phase 0 session shape: single task vs mixed vs unknown', () => {
+  const single = classifySessionShape(Array(5).fill('帮我修这个代码里的测试 bug 和 videokit 插件'));
+  assert.equal(single.type, 'single_task');
+  const mixed = classifySessionShape([
+    '修一下代码的 bug', '来卖个萌贴贴', '今天余额多少钱', '直播挂机还跑吗？', '翻一下之前聊过的记忆存档',
+  ]);
+  assert.equal(mixed.type, 'mixed');
+  assert.ok(mixed.stats.distinctLabels >= 3);
+  assert.equal(classifySessionShape(['你好', '嗨']).type, 'unknown');
 });
 
 test('decideRegion is sticky for short follow-ups, switches on a real signal', () => {
