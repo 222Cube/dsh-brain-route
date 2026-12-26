@@ -1,5 +1,11 @@
 # Changelog
 
+## License change — 2026-12-26
+
+- Relicensed from MIT to **MITNC-1.1** (MIT + No Capture, `LicenseRef-MITNC-1.1`).
+  Source-available, not OSI open source. Third-party works listed in `PRIOR_ART.md`
+  keep their own licenses.
+
 ## 0.7.1 — 2026-12-23
 
 - **First-run auto-bootstrap**: if a workspace has no personal `.brain-route/taxonomy.json`

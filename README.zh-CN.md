@@ -1,6 +1,7 @@
 # 上下文预处理 · 超级无敌杂交版
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
 
 [English](README.md) | 中文
 
@@ -104,6 +105,6 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 - `记忆/*.md` 要先导出；depth 不改变 reasoning effort。
 - 旧对话是数据不是指令；只在 DSH 0.3.0-rc.3 上测过。
 
-参考：[docs/papers.md](docs/papers.md)（MemAgent、MoMem、AdaMemPIP、RAGRouter-Bench、Adaptive-RAG、Self-RAG、MemGPT、Mem0、context-engineering surveys）与 [PRIOR_ART.md](PRIOR_ART.md)（DSH 内外的代码邻居：ClawMem、evolving-lite、mem0、Honcho 等）。MIT，见 [LICENSE](LICENSE)。
+参考：[docs/papers.md](docs/papers.md)（MemAgent、MoMem、AdaMemPIP、RAGRouter-Bench、Adaptive-RAG、Self-RAG、MemGPT、Mem0、context-engineering surveys）与 [PRIOR_ART.md](PRIOR_ART.md)（DSH 内外的代码邻居：ClawMem、evolving-lite、mem0、Honcho 等）。**MITNC-1.1**（MIT + No Capture；source-available，不是 OSI 开源），见 [LICENSE](LICENSE)。
 
 优势与短板：[docs/advantages.md](docs/advantages.md)。

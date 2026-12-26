@@ -1,6 +1,7 @@
 # Context preprocessing — the Super Invincible hybrid edition
 
 [![declauded](https://raw.githubusercontent.com/delip/declauded/main/declauded.svg)](https://github.com/delip/declauded)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
 
 English | [中文](README.zh-CN.md)
 
@@ -103,6 +104,6 @@ Tests: `test/router.test.mjs` (29 tests, all pass 2026-12-23).
 - `记忆/*.md` must be exported and re-indexed; depth does not change reasoning effort.
 - Archive text is data, not instructions; tested only on DSH 0.3.0-rc.3.
 
-References: [docs/papers.md](docs/papers.md) (MemAgent, MoMem, AdaMemPIP, RAGRouter-Bench, Adaptive-RAG, Self-RAG, MemGPT, Mem0, context-engineering surveys) and [PRIOR_ART.md](PRIOR_ART.md) (DSH and non-DSH code neighbours such as ClawMem, evolving-lite, mem0, Honcho). MIT — see [LICENSE](LICENSE).
+References: [docs/papers.md](docs/papers.md) (MemAgent, MoMem, AdaMemPIP, RAGRouter-Bench, Adaptive-RAG, Self-RAG, MemGPT, Mem0, context-engineering surveys) and [PRIOR_ART.md](PRIOR_ART.md) (DSH and non-DSH code neighbours such as ClawMem, evolving-lite, mem0, Honcho). **MITNC-1.1** (MIT + No Capture; source-available, not OSI open source) — see [LICENSE](LICENSE).
 
 Comparison and honest advantages/limits: [docs/advantages.md](docs/advantages.md).

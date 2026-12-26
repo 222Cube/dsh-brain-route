@@ -3,7 +3,7 @@
   "version": "0.7.1",
   "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap, v0.7.1.",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
