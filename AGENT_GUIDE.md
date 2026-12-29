@@ -24,6 +24,19 @@ existing seed/candidate (including this development workspace) is left alone. If
 mixed sessions yet, it waits. Auto-generated names are raw top terms (`needsReview: true`); an LLM
 naming pass can improve them later.
 
+## Region and topic generation priority (v0.8.5)
+
+- **BR coarse regions are the primary, high-priority region candidates.** Use the active BR taxonomy
+  (the reviewed workspace taxonomy, or the user's bootstrap-generated taxonomy) as the high-level
+  region set when choosing or extending regions.
+- **Memory-tree automatic topic clustering is intentionally parked.** Do not wire
+  `clusterTopicRecords` / `selectKeywordTopics` into topic generation, and do not present automatic
+  clustering as the default topic path for now. Hand-reviewed / assistant-curated topic design is
+  preferred.
+- Memory-tree topics come only from the workspace-owned editable topic directory
+  (`.memory-tree/topics.json`). Work subtopics derive from that user's own `work` topic entries.
+  Never put a user's topics in the package.
+
 ## Commands (run from the workspace root)
 
 ```powershell

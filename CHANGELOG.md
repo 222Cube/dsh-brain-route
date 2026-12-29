@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.5 — 2026-12-29
+
+- **Documented design decision (no runtime behavior change)**: BR coarse regions are the high-priority / primary region candidate set. The merged memory-tree's automatic topic-clustering helpers (`clusterTopicRecords` / `selectKeywordTopics`) are intentionally not wired into generation for now and are parked; hand-reviewed / assistant-curated BR-style division is preferred.
+- Memory-tree topics therefore remain workspace-owned (`<workspace>/.memory-tree/topics.json`), and work subtopics continue to derive from that user's own `work` topic entries. Added the decision to README (EN + zh-CN), AGENT_GUIDE and package metadata so future maintainers do not mistake the unused clustering code for a missing switch.
+- No code paths changed; tests remain router 30/30, fold 6/6, memory-tree 9/9.
+
 ## 0.8.4 — 2026-12-29
 
 - **Privacy fix**: the bundled taxonomy no longer carries work subtopics, and `taxonomy.json` is back to the v0.7.2 development seed. Work subtopics are now derived at runtime from the **workspace's own** `.memory-tree/topics.json` (`work` entries → `id` / `title` / `keywords`), and those personal topic terms are also added to work's own keywords so project words route to `work` without shipping them in the package; explicit personal `subtopics` in `.brain-route/taxonomy.json` still win. `lib/router.js` caches the derived taxonomy per workspace file signature. With no personal topics file, `work` has no subtopics.

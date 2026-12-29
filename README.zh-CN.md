@@ -5,11 +5,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.8.4**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.8.5**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。**work 细分区也属于各自的工作区**：运行时只从该工作区自己的 `.memory-tree/topics.json` 派生，绝不打包别人的项目名；包里的主题 seed 是空的。
 
-> 状态 v0.8.4：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 把本地 `memory_tree` 工具并进这个 bundle，加入增量索引/记忆树重建、按分区折叠（`brain_route_fold`）和按各工作区自己主题派生的更细 **work 子分区**。v0.7.2 改用 MITNC-1.1 许可。
+> 状态 v0.8.5：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 把本地 `memory_tree` 工具并进这个 bundle，加入增量索引/记忆树重建、按分区折叠（`brain_route_fold`）和按各工作区自己主题派生的更细 **work 子分区**。**v0.8.5** 记下设计决定：BR 粗区是首要的区域候选来源，记忆树的自动主题聚类先搁置。v0.7.2 改用 MITNC-1.1 许可。
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -61,6 +61,7 @@
 - **增量重建**：`记忆/导出.mjs` 只重写内容有变的导出。`build-index.mjs` 按文件签名 + taxonomy + 缓存版本，在 `.brain-route/index-cache.json` 里按文件缓存分类结果，只重分类变动文件。记忆树把每个导出的 chunk 卡片缓存在 `.memory-tree/chunks/<导出>.json`（文件签名 + taxonomy 指纹 + 分段间隔），只解析/分块变动文件；主题层仍用缓存 chunks 重新汇总以保证一致。用临时 fixture 验证过 index 和 tree 的「增量 == 从零重建」。
 - **按分区折叠（`brain_route_fold`）**：把当前 session surface 上真实用户发言按 brain-route 分区切成连续 run（短/未知发言沿用上一区），找到最后一个 run 后，把它之前的内容从模型可见 surface 收起，替换成一条短指针消息；当前 run 及之后保持不动。走 model-free 的 `compaction/prune` 影子价格协议 + surface replace；原始 session 日志和记忆导出保留全部原文。支持 `dry_run`。
 - **work 子分区，按用户生成**：粗区仍是 `work`。加载时 `lib/router.js` 从**这个工作区自己的** `.memory-tree/topics.json` 派生 `work.subtopics`（`work` 条目 → `{id, title, keywords}`），并把这些主题词补进 work 自己的关键词，使他的项目词首先能路由到 `work`；如果用户在个人 `.brain-route/taxonomy.json` 里明确维护了 `subtopics`，就保留他自己的。包里不带任何人的项目、主题或测试：`memory-tree/topics.seed.json` 默认 `regions: {}`。没有个人主题文件时，`work` 就没有子分区。`classify()` 返回 `subtopic`/`subtopicTitle`/`subtopicHits`，注入头显示用户自己的标题，例如 `work (Workbench) › <他自己的主题>`。折叠用 `<region>/<subtopic>` 作 run key；work 泛消息沿用当前子区。
+- **区域候选优先级（v0.8.5）**：**BR 粗区是优先级别最高的区域候选集**。记忆树的自动主题聚类辅助函数（`clusterTopicRecords` / `selectKeywordTopics`）现在有意**不接入**主题生成：先搁置，因为更偏好 BR 那种经过人工审阅/整理的分区设计。目前记忆树主题只来自工作区自己的可编辑主题目录，没有“从对话自动生成主题”这一步。这是已经定下的设计决定，不是漏了开关。
 - **测试**：`test/router.test.mjs`（30/30）、`test/fold.test.mjs`（6/6）、`memory-tree/test/tree.test.mjs`（9/9）。完整历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 安装 & 用
