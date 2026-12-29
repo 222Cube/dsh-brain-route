@@ -7,7 +7,7 @@ import {
   classify, cleanText, tokenize, decideRegion, pickRelevant, composeInjection,
   renderInjection, snippetBudget, loadIndex, shouldGate, halfLifeDaysFor,
   clarifyCandidates, parseChoice, renderClarify, expandAliases, buildCooccur,
-  classifySessionShape, loadWorkspaceTaxonomy,
+  classifySessionShape, loadWorkspaceTaxonomy, DEFAULT_TAXONOMY,
 } from '../lib/router.js';
 import { buildIndex } from '../build-index.mjs';
 import { classifySessions } from '../classify-sessions.mjs';
@@ -455,6 +455,49 @@ test('v0.6 workspace taxonomy override is used by index and classify', () => {
   assert.equal(classify('xylophone', tax).label, 'xylo');
   buildIndex(dir);
   assert.equal(loadIndex(dir).entries[0].label, 'xylo');
+});
+
+test('v0.8.4 work subtopics derive only from that workspace’s own topics', () => {
+  assert.ok(DEFAULT_TAXONOMY.regions.every((r) => !r.subtopics?.length));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-subtopics-'));
+  fs.mkdirSync(path.join(dir, '.brain-route'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.memory-tree'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.brain-route', 'taxonomy.json'), JSON.stringify({
+    version: 1,
+    regions: [
+      { id: 'work', title: 'Work', keywords: ['deploy'] },
+      { id: 'casual', title: 'Casual', keywords: ['coffee', 'music'] },
+    ],
+  }), 'utf8');
+  fs.writeFileSync(path.join(dir, '.memory-tree', 'topics.json'), JSON.stringify({
+    version: 1,
+    regions: {
+      work: [
+        { id: 'cache', title: 'Cache design', terms: ['Cache', 'TTL'] },
+        { id: 'deploy', title: 'Deployment', terms: ['deploy', 'service'] },
+      ],
+      casual: [{ id: 'music', title: 'Music', terms: ['music'] }],
+    },
+  }), 'utf8');
+
+  const tax = loadWorkspaceTaxonomy(dir);
+  const work = tax.regions.find((r) => r.id === 'work');
+  assert.deepEqual(work.subtopics.map((s) => s.id), ['cache', 'deploy']);
+  assert.deepEqual(work.subtopics[0].keywords, ['cache', 'ttl']);
+  assert.equal(tax.regions.find((r) => r.id === 'casual').subtopics, undefined);
+
+  const c = classify('cache ttl design', tax);
+  assert.equal(c.label, 'work');
+  assert.equal(c.subtopic, 'cache');
+  const injection = composeInjection(c, [{ who: 'Alice', when: '2026-01-01', text: 'cache ttl design' }], 900);
+  assert.match(injection.text, /work \(Work\) › Cache design/);
+
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-subtopics-empty-'));
+  fs.mkdirSync(path.join(empty, '.brain-route'), { recursive: true });
+  fs.writeFileSync(path.join(empty, '.brain-route', 'taxonomy.json'), JSON.stringify({
+    version: 1, regions: [{ id: 'work', title: 'Work', keywords: ['cache'] }],
+  }), 'utf8');
+  assert.equal(loadWorkspaceTaxonomy(empty).regions[0].subtopics, undefined);
 });
 
 test('v0.7 shallow lessons decay; repetition promotes to deep', () => {

@@ -14,8 +14,11 @@ import {
 import { buildSimpleLane } from './lib/simple-lane.js';
 import { loadLessons, rememberLesson, deepLessons } from './lib/lessons.js';
 import { autoBootstrapTaxonomy } from './lib/auto-bootstrap.js';
+import { apply as applyMemoryTree } from './memory-tree/index.js';
+import { selectFoldRange } from './lib/fold.js';
 
 export const name = 'brain-route';
+export const inject = ['tools'];
 
 const SESSION_STATE_LIMIT = 80;
 const HANDLED_LIMIT = 60;
@@ -101,6 +104,93 @@ function trace(debug, ctx, record) {
 export function apply(ctx, config = {}) {
   const maxSnippets = Number.isFinite(Number(config.maxSnippets)) ? Math.max(1, Math.min(8, Number(config.maxSnippets))) : 4;
   const maxChars = Math.max(160, Number.isFinite(Number(config.maxChars)) ? Number(config.maxChars) : 900);
+
+  // dsh-memory-tree is merged into this bundle as the memory_tree tool.
+  try {
+    applyMemoryTree(ctx, config.memoryTree && typeof config.memoryTree === 'object' ? config.memoryTree : {});
+  } catch (error) {
+    warn(ctx, `memory-tree registration failed: ${error?.message || error}`);
+  }
+
+  // Region-aware folding: replace everything older than the current
+  // brain-route region run with one short pointer message. No model call: the
+  // model-free prune protocol (compaction/prune + a surface replace) lets the
+  // token meter price the replacement. The raw session log keeps every event.
+  const foldTool = {
+    name: 'brain_route_fold',
+    description: 'Fold (collapse) all conversation history older than the current brain-route region run into one short pointer message, keeping the current region run and everything after it. Use when the user asks to compress/fold old topics, or when earlier topics are no longer needed. No model call: the old range leaves the model-visible surface, while the raw session log and memory exports still keep the originals.',
+    parameters: {
+      type: 'object',
+      properties: {
+        dry_run: { type: 'boolean', description: 'If true, only report the range that would be folded; do not change the session.' },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'object', properties: {}, additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    timeoutMs: 60000,
+    async execute(args, exec) {
+      try {
+        const agent = exec?.agent;
+        const session = agent?.session;
+        if (!session) throw new Error('no active agent session');
+        const workspace = session.header?.cwd || process.cwd();
+        const taxonomy = loadWorkspaceTaxonomy(workspace);
+        const chosen = selectFoldRange(session, taxonomy);
+        if (!chosen.ok) return { ok: true, compacted: false, ...chosen };
+        if (!chosen.compacted) return { ok: true, ...chosen };
+        if (args && args.dry_run) return { ok: true, dryRun: true, ...chosen };
+        const surfaceNodes = session.surface?.nodes || [];
+        const startIdx = surfaceNodes.indexOf(chosen.startSeq);
+        const endIdx = surfaceNodes.indexOf(chosen.endSeq);
+        if (startIdx < 0 || endIdx < startIdx) throw new Error('fold range no longer matches the current surface');
+        const shadowedSeqs = surfaceNodes.slice(startIdx, endIdx + 1);
+        let shadowedTokenCount = 0;
+        for (const seq of shadowedSeqs) {
+          const event = session.eventAt(seq);
+          if (!event) continue;
+          if (event.type === 'system/message') throw new Error('fold range contains a system message; refusing');
+          let message = event.data;
+          try { if (typeof session.deriveEventMessage === 'function') message = session.deriveEventMessage(event); } catch { /* fall back to raw data */ }
+          shadowedTokenCount += Math.ceil(JSON.stringify(message || '').length / 4);
+        }
+        const pointer = `【分区折叠】此前约 ${shadowedSeqs.length} 条消息记录已收起（原始记录仍保存在会话日志与记忆导出里，需要时可用 memory_tree 检索）。当前话题分区：${chosen.currentRegion}。`;
+        if (typeof session.append !== 'function') throw new Error('session append unavailable');
+        session.append('compaction/prune', {
+          shadowedRange: { start: chosen.startSeq, end: chosen.endSeq },
+          shadowedSeqs,
+          shadowedTokenCount,
+        });
+        const replacement = session.append('user/message', {
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text: pointer }],
+          source: { kind: 'brain-route', form: 'fold', sections: [{ name: 'brain-route', text: pointer }] },
+        }, {
+          surfaceOp: { op: 'replace', startSeq: chosen.startSeq, endSeq: chosen.endSeq },
+          sourceEventSeqs: shadowedSeqs,
+        });
+        return {
+          ok: true,
+          compacted: shadowedSeqs.length,
+          startSeq: chosen.startSeq,
+          endSeq: chosen.endSeq,
+          currentRegion: chosen.currentRegion,
+          shadowedTokenCount,
+          replacementSeq: replacement && typeof replacement.seq === 'number' ? replacement.seq : null,
+        };
+      } catch (error) {
+        return { ok: false, error: String(error?.message || error) };
+      }
+    },
+  };
+  try {
+    ctx.effect(() => ctx.tools.register(foldTool));
+  } catch (error) {
+    warn(ctx, `fold tool registration failed: ${error?.message || error}`);
+  }
 
   // Successful compaction: old snapshots are off the surface. Clear seen and
   // arm a forced re-injection on the next real user message. Persist it.
@@ -225,6 +315,8 @@ export function apply(ctx, config = {}) {
       const chosen = {
         label: route.region, title: regionTitle(route.region, taxonomy), depth,
         hits: classification.label === route.region ? classification.hits : [],
+        subtopic: classification.label === route.region ? (classification.subtopic || null) : null,
+        subtopicTitle: classification.label === route.region ? (classification.subtopicTitle || null) : null,
       };
 
       const index = loadIndex(workspace);

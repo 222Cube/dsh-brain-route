@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.7.2",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap, MITNC-1.1, v0.7.2.",
+  "version": "0.8.4",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) and the merged memory_tree tool — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap, layered local memory index, incremental rebuilds, region-aware folding with per-workspace work subtopics derived from the user's own topics, MITNC-1.1, v0.8.4.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
@@ -17,6 +17,7 @@
     "lib/lessons.js",
     "lib/region-health.js",
     "lib/auto-bootstrap.js",
+    "lib/fold.js",
     "taxonomy.json",
     "build-index.mjs",
     "classify-sessions.mjs",
@@ -29,6 +30,7 @@
     "name-taxonomy.mjs",
     "embedding-experiment.mjs",
     "AGENT_GUIDE.md",
+    "memory-tree",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
@@ -45,7 +47,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.4.0-rc.1"
   },
   "keywords": [
     "dsh",

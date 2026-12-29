@@ -5,11 +5,11 @@
 
 English | [中文](README.zh-CN.md)
 
-**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.7.2** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. By default no extra model call, no training, no embeddings, no reasoning-effort change — pure local. An **optional opt-in embedding experiment** is available (see below).
+**Context preprocessing** is a Host plugin for DeepSeek Harness (DSH), **v0.8.4** (package/repo id: `dsh-brain-route`). After a user message, before the model thinks, it locally decides whether to bring context, routes to a region, ranks a few snippets from that user's earlier conversations, and inserts a compact `<brain-route>` snapshot **before the real user message**. The bundle also registers the `memory_tree` tool (merged local memory tree) and `brain_route_fold` (region-aware folding). By default no extra model call, no training, no embeddings, no reasoning-effort change — pure local. An **optional opt-in embedding experiment** is available (see below).
 
-**Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default.
+**Regions are per-user, not fixed.** The intended pipeline is: event-classify messages from that user's own exported conversations (Chinese, English, or any language) → generate that user's own region names, keywords, half-lives and exemplars → route later messages with that personal taxonomy. This repository ships the routing/retrieval machinery and one **replaceable seed taxonomy** for development; no personal region set is presented as a universal default. **Fine-grained work subtopics are per-workspace**: they are derived at runtime from that workspace's own `.memory-tree/topics.json`, never bundled as another person's project names. The package ships an empty topic seed.
 
-> Status v0.7.2: gate, stateful routing, clarify-and-ask, bilingual aliases, persisted state are implemented. **Simple-task lane** serves `single_task` sessions. **Local auto-region candidate pipeline** runs `mixed` sessions → event windows → TF-IDF k-means; manual candidates wait for review. **First-run auto-bootstrap** creates/loads a personal taxonomy for a fresh workspace. **Shallow→deep lessons**, **region health**, **nightly report**, **LLM naming prompt/apply**, and an **optional embedding experiment** are in. v0.7.2 relicenses the project under MITNC-1.1.
+> Status v0.8.4: gate, stateful routing, clarify-and-ask, bilingual aliases, persisted state are implemented. **Simple-task lane** serves `single_task` sessions. **Local auto-region candidate pipeline** runs `mixed` sessions → event windows → TF-IDF k-means; manual candidates wait for review. **First-run auto-bootstrap** creates/loads a personal taxonomy for a fresh workspace. **Shallow→deep lessons**, **region health**, **nightly report**, **LLM naming prompt/apply**, and an **optional embedding experiment** are in. **v0.8** merges the local `memory_tree` tool into this bundle, adds incremental index/tree rebuilds, region-aware folding (`brain_route_fold`), and finer **work subtopics** driven by each workspace's own topics. v0.7.2 relicensed the project under MITNC-1.1.
 
 See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diagram (names in that older diagram are just the development seed).
 
@@ -55,10 +55,18 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diag
 
 **Borrowed from**: ClawMem (gate, half-life), evolving-lite (lessons), dsh-hybrid-workspace-v2 (hysteresis, MMR, budget), dsh-meow-memory (insertion before user, seen, re-injection, fail-open), dsh-memory-evolve (slow snapshots), dsh-omni-router (NOOP), RAGRouter-Bench 2026 (lexical IDF as the cheap first layer).
 
+### 6 · v0.8 update: merged memory tree, incremental rebuilds & region folding
+
+- **Merged `memory_tree` tool**: the local-only `dsh-memory-tree` v0.2.0 is merged into this bundle as `memory-tree/`, so one plugin registers both brain-route preprocessing and `memory_tree`. It builds a layered local memory: region → topic → evidence chunk → original messages with file:line pointers. Deterministic, local-only, no model call; it reuses brain-route labels and its own `build-index.mjs` for label refresh.
+- **Incremental rebuilds**: the export script only rewrites changed exports. `build-index.mjs` caches per-file classification entries in `.brain-route/index-cache.json` (keyed by file signature + taxonomy + cache version); only changed files are reclassified. The memory tree caches per-file chunk cards in `.memory-tree/chunks/<export>.json` (keyed by file signature + taxonomy stamp + segmentation gap); only changed files are parsed/chunked, while the topic layer is recomputed from cached chunks for consistency. A fixture verified incremental == from-scratch for both index and tree.
+- **Region-aware folding (`brain_route_fold`)**: classifies real user turns on the current session surface into brain-route region runs (short/unknown turns inherit the previous region), then removes everything older than the current region run from the model-visible surface and replaces it with one short pointer message. The current region run and everything after it stay intact. It uses the model-free `compaction/prune` shadow-price protocol + a surface replace; the raw session log and memory exports keep every original event. Supports `dry_run`.
+- **Work subtopics, per user**: `work` stays the coarse region. At load time, `lib/router.js` derives `work.subtopics` from the **workspace's own** `.memory-tree/topics.json` (`work` entries → `{id, title, keywords}`) and adds those topic terms to the work region's own keywords, so the user's project words route to `work` in the first place; a user who explicitly maintains personal `subtopics` in `.brain-route/taxonomy.json` keeps those. Nothing about anyone's projects, topics or tests is bundled: `memory-tree/topics.seed.json` ships with `regions: {}`. With no personal topics file, `work` simply has no subtopics. `classify()` returns `subtopic`/`subtopicTitle`/`subtopicHits`; injection shows the user's own title, e.g. `work (Workbench) › <their topic title>`. Folding uses `<region>/<subtopic>` run keys; generic work messages inherit the active work subtopic.
+- **Tests**: `test/router.test.mjs` (30/30), `test/fold.test.mjs` (6/6), `memory-tree/test/tree.test.mjs` (9/9). Full history: [CHANGELOG.md](CHANGELOG.md).
+
 ## Install and run
 
 Install this directory as a DSH bundle (Plugins → Add plugin, or plugin_manager
-`install_bundle`; developed on DSH 0.3.0-rc.3). Then, in your workspace:
+`install_bundle`; developed on DSH 0.4.0-rc.1, `engines.dsh: ^0.4.0-rc.1`). Then, in your workspace:
 
 ```powershell
 node .\记忆\导出.mjs
@@ -91,7 +99,7 @@ Agents: see [AGENT_GUIDE.md](AGENT_GUIDE.md) (English). LLM naming: `node name-t
 Optional embedding (v0.7.0): `node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` uses `@huggingface/transformers` (optionalDependency) + `Xenova/multilingual-e5-small` (384-dim, q8 ONNX, loaded from hf-mirror). First 4-fold by-session holdout: **embedding 83.5% vs lexical 75.7%** coverage (same folds; embedding input truncated → not a strict controlled comparison; not accuracy). Outputs `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`; **never active**. Without the optional package the lexical pipeline works unchanged.
 
 Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true).
-Tests: `test/router.test.mjs` (29 tests, all pass 2026-12-23).
+Tests: `test/router.test.mjs` (30/30), `test/fold.test.mjs` (6/6), `memory-tree/test/tree.test.mjs` (9/9).
 
 ## Honest limits
 
@@ -102,7 +110,7 @@ Tests: `test/router.test.mjs` (29 tests, all pass 2026-12-23).
 - `lessons` are shallow on first sighting (not injected) and promote to deep by repetition/explicit boundary; keyword triggering can create harmless shallow noise.
 - Region work: keyword feedback and health reports exist; auto merge/split/archival and LLM-written nightly summaries are not built. UI is a read-only generated HTML report, not an interactive panel.
 - `记忆/*.md` must be exported and re-indexed; depth does not change reasoning effort.
-- Archive text is data, not instructions; tested only on DSH 0.3.0-rc.3.
+- Archive text is data, not instructions; tested only on DSH 0.4.0-rc.1.
 
 References: [docs/papers.md](docs/papers.md) (MemAgent, MoMem, AdaMemPIP, RAGRouter-Bench, Adaptive-RAG, Self-RAG, MemGPT, Mem0, context-engineering surveys) and [PRIOR_ART.md](PRIOR_ART.md) (DSH and non-DSH code neighbours such as ClawMem, evolving-lite, mem0, Honcho). **MITNC-1.1** (MIT + No Capture; source-available, not OSI open source) — see [LICENSE](LICENSE).
 

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.8.4 — 2026-12-29
+
+- **Privacy fix**: the bundled taxonomy no longer carries work subtopics, and `taxonomy.json` is back to the v0.7.2 development seed. Work subtopics are now derived at runtime from the **workspace's own** `.memory-tree/topics.json` (`work` entries → `id` / `title` / `keywords`), and those personal topic terms are also added to work's own keywords so project words route to `work` without shipping them in the package; explicit personal `subtopics` in `.brain-route/taxonomy.json` still win. `lib/router.js` caches the derived taxonomy per workspace file signature. With no personal topics file, `work` has no subtopics.
+- The bundled `memory-tree/topics.seed.json` is now intentionally empty (`regions: {}`). Personal topics stay in the workspace, never in the package. Tests use neutral synthetic topics only.
+- `classify()` returns `subtopic` / `subtopicTitle` / `subtopicHits`; injection shows the user's own subtopic title, and region folding uses `<region>/<subtopic>` run keys (generic work turns inherit the active work subtopic).
+- v0.8.3 was withdrawn: it incorrectly included workspace-specific example data in the published package/history. v0.8.4 supersedes it.
+- Tests: router 30/30, fold 6/6, memory-tree 9/9.
+
+## 0.8.2 — 2026-12-29
+
+- Region-aware folding (`brain_route_fold` tool): classifies real user turns on the current session surface into brain-route region runs (unknown/short turns inherit the previous region), then removes everything older than the current region run from the model-visible surface, replacing it with one short pointer message (model-free, no summarization call). Uses the compaction/prune shadow-price protocol + a surface replace; the raw session log and memory exports keep every original event. Supports `dry_run`.
+- Unit tests for the range selection live in `test/fold.test.mjs` (4 tests).
+
+## 0.8.1 — 2026-12-29
+
+- Incremental rebuilds: `build-index.mjs` reuses per-file classification entries from `.brain-route/index-cache.json` (invalidated by file signature, taxonomy, or cache version); only changed exports are parsed and classified; co-occurrence is still rebuilt from the merged entries.
+- The merged `memory-tree` caches per-file chunk cards in `.memory-tree/chunks/<export>.json`, keyed by file signature, taxonomy stamp and segmentation gap; only changed exports are parsed/chunked. The topic layer is still recomputed from cached chunks for consistency.
+- `记忆/导出.mjs` (workspace script) now only rewrites exports whose rendered content changed, so untouched files keep their mtime/signature.
+- Verified: merged memory-tree tests 8/8; a temp fixture showed incremental index and tree results byte-identical to a from-scratch rebuild; on the real workspace `build-index` second run reused 45/45 files and `build-tree` reused 44/44 chunk caches.
+
+## 0.8.0 — 2026-12-29
+
+- Merge the local-only `dsh-memory-tree` v0.2.0 into this bundle as `memory-tree/`, so one plugin registers both brain-route preprocessing and the `memory_tree` tool; remove the separate memory-tree bundle from the profile.
+- `memory-tree/lib/tree.js` now resolves its own package's `build-index.mjs` first when refreshing labels.
+- No behaviour change to routing or the memory tree itself; later work on selective compression and incremental rebuilds goes into this bundle.
+
+## 0.7.3 — 2026-12-29
+
+- Keep the 0.7.2 code unchanged and widen `engines.dsh` to `^0.4.0-rc.1` for the current DSH runtime.
+
 ## 0.7.2 — 2026-12-26
 
 - Relicensed from MIT to **MITNC-1.1** (MIT + No Capture, `LicenseRef-MITNC-1.1`).

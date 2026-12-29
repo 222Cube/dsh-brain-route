@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory tree",
+    "description": "Builds a local topic-first region → topic → evidence → raw index over 记忆/*.md exports. Topics come from an editable topic directory (.memory-tree/topics.json) and match keywords; time is metadata only. Reuses brain-route labels and exposes layered navigation plus file:line pointers through the memory_tree tool. Deterministic, no model call."
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Intentionally empty. Personal topics belong in <workspace>/.memory-tree/topics.json, generated or curated from that workspace's own conversations. Never ship a user's topics in this package.",
+  "regions": {}
+}

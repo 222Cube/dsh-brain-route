@@ -5,11 +5,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.7.2**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.8.4**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
 
-**区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。
+**区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。**work 细分区也属于各自的工作区**：运行时只从该工作区自己的 `.memory-tree/topics.json` 派生，绝不打包别人的项目名；包里的主题 seed 是空的。
 
-> 状态 v0.7.2：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。v0.7.2 改用 MITNC-1.1 许可。
+> 状态 v0.8.4：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 把本地 `memory_tree` 工具并进这个 bundle，加入增量索引/记忆树重建、按分区折叠（`brain_route_fold`）和按各工作区自己主题派生的更细 **work 子分区**。v0.7.2 改用 MITNC-1.1 许可。
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -55,10 +55,18 @@
 
 **借来的**：ClawMem（gate、半衰期）、evolving-lite（教训）、dsh-hybrid-workspace-v2（迟滞路由、MMR、硬预算）、dsh-meow-memory（插在 user 前、seen、重注、fail-open）、dsh-memory-evolve（慢变快照）、dsh-omni-router（简单 NOOP）、RAGRouter-Bench 2026（词面 IDF 当便宜的第一层）。
 
+### 6 · v0.8 更新：合并记忆树、增量重建 & 分区折叠
+
+- **合并 `memory_tree` 工具**：原本地 `dsh-memory-tree` v0.2.0 整体并进本 bundle 的 `memory-tree/`，一个插件同时注册 brain-route 预处理和 `memory_tree`。记忆树是分层的本地记忆：区域 → 主题 → 证据块 → 原始消息（带 file:line 指针）。确定性、本地、不调模型；标签刷新复用 brain-route 索引和它自己的 `build-index.mjs`。
+- **增量重建**：`记忆/导出.mjs` 只重写内容有变的导出。`build-index.mjs` 按文件签名 + taxonomy + 缓存版本，在 `.brain-route/index-cache.json` 里按文件缓存分类结果，只重分类变动文件。记忆树把每个导出的 chunk 卡片缓存在 `.memory-tree/chunks/<导出>.json`（文件签名 + taxonomy 指纹 + 分段间隔），只解析/分块变动文件；主题层仍用缓存 chunks 重新汇总以保证一致。用临时 fixture 验证过 index 和 tree 的「增量 == 从零重建」。
+- **按分区折叠（`brain_route_fold`）**：把当前 session surface 上真实用户发言按 brain-route 分区切成连续 run（短/未知发言沿用上一区），找到最后一个 run 后，把它之前的内容从模型可见 surface 收起，替换成一条短指针消息；当前 run 及之后保持不动。走 model-free 的 `compaction/prune` 影子价格协议 + surface replace；原始 session 日志和记忆导出保留全部原文。支持 `dry_run`。
+- **work 子分区，按用户生成**：粗区仍是 `work`。加载时 `lib/router.js` 从**这个工作区自己的** `.memory-tree/topics.json` 派生 `work.subtopics`（`work` 条目 → `{id, title, keywords}`），并把这些主题词补进 work 自己的关键词，使他的项目词首先能路由到 `work`；如果用户在个人 `.brain-route/taxonomy.json` 里明确维护了 `subtopics`，就保留他自己的。包里不带任何人的项目、主题或测试：`memory-tree/topics.seed.json` 默认 `regions: {}`。没有个人主题文件时，`work` 就没有子分区。`classify()` 返回 `subtopic`/`subtopicTitle`/`subtopicHits`，注入头显示用户自己的标题，例如 `work (Workbench) › <他自己的主题>`。折叠用 `<region>/<subtopic>` 作 run key；work 泛消息沿用当前子区。
+- **测试**：`test/router.test.mjs`（30/30）、`test/fold.test.mjs`（6/6）、`memory-tree/test/tree.test.mjs`（9/9）。完整历史见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 安装 & 用
 
 **Plugins → Add plugin** 选这个目录（或 `plugin_manager` 的 `install_bundle`）。
-DSH 0.3.0-rc.3 上开发。
+在 DSH 0.4.0-rc.1 上开发，`engines.dsh: ^0.4.0-rc.1`。
 
 ```powershell
 node .\记忆\导出.mjs
@@ -92,7 +100,7 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 可选 embedding（v0.7.0）：`node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` 用 `@huggingface/transformers`（optionalDependency）+ `Xenova/multilingual-e5-small`（384维、q8 ONNX、走 hf-mirror）。第一次 4 折按会话留出：**embedding 83.5% vs 词面 75.7%** 覆盖率（同折；embedding 输入截断过→不是严格对照；不是准确率）。写 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；**不启用**。没装可选包时，原来的词面路径照常工作。
 
 配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）。
-测试：`test/router.test.mjs`（29 个，2026-12-23 全过）。
+测试：`test/router.test.mjs`（30/30）、`test/fold.test.mjs`（6/6）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 实话式的局限
 
@@ -103,7 +111,7 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 - `lessons` 第一次只记浅教训（不注入），重复或明确边界句才升深；关键词触发可能产生无害的浅噪声。
 - 分区反馈/健康报告有，但自动合并/拆分/归档和 LLM 夜间总结没做；UI 是只读的生成 HTML，不是交互面板。
 - `记忆/*.md` 要先导出；depth 不改变 reasoning effort。
-- 旧对话是数据不是指令；只在 DSH 0.3.0-rc.3 上测过。
+- 旧对话是数据不是指令；只在 DSH 0.4.0-rc.1 上测过。
 
 参考：[docs/papers.md](docs/papers.md)（MemAgent、MoMem、AdaMemPIP、RAGRouter-Bench、Adaptive-RAG、Self-RAG、MemGPT、Mem0、context-engineering surveys）与 [PRIOR_ART.md](PRIOR_ART.md)（DSH 内外的代码邻居：ClawMem、evolving-lite、mem0、Honcho 等）。**MITNC-1.1**（MIT + No Capture；source-available，不是 OSI 开源），见 [LICENSE](LICENSE)。
 
