@@ -15,7 +15,10 @@ function main() {
   const cand = discoverTaxonomy(workspace, { ...(k ? { k } : {}), ...(out ? { outFile: path.resolve(out) } : {}) });
   console.log(`candidate: ${out || path.join(workspace, '.brain-route', 'taxonomy.candidate.json')}`);
   console.log(`events ${cand.stats.events} | clustered ${cand.stats.clustered} | k ${cand.stats.requestedK} | vocab ${cand.stats.vocabulary} | sessions ${cand.stats.sessions}`);
-  for (const r of cand.regions) console.log(`${r.id} (${r.exemplars.length ? r.exemplars[0].when : ''}) — ${r.title}  [${r.keywords.slice(0, 6).join(', ')}]`);
+  for (const r of cand.regions) {
+    const subs = (r.subtopics || []).map((s) => s.title).join(' | ');
+    console.log(`${r.id} (${r.exemplars.length ? r.exemplars[0].when : ''}) — ${r.title}  [${r.keywords.slice(0, 6).join(', ')}]${subs ? `  › ${subs}` : ''}`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

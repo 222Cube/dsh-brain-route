@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.8.5",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) and the merged memory_tree tool — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap, layered local memory index, incremental rebuilds, region-aware folding with per-workspace work subtopics derived from the user's own topics, BR coarse regions as the primary region candidates with memory-tree automatic topic clustering intentionally parked, MITNC-1.1, v0.8.5.",
+  "version": "0.9.0",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) and the merged memory_tree tool — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap with BR-owned coarse regions and reviewable nested subtopics, portable any-AI memory export prompt, layered optional local memory index, incremental rebuilds, region-aware folding; memory-tree topics are optional and its automatic clustering stays parked; MITNC-1.1, v0.9.0.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {

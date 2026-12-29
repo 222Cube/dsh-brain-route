@@ -112,3 +112,31 @@ test('generic work messages inherit the active work subtopic', () => {
   const runs = regionRuns(session, taxonomy);
   assert.deepEqual(runs.map((r) => r.region), ['work/compiler']);
 });
+
+test('BR-owned subtopics split runs for any coarse region, not only work', () => {
+  const mathTaxonomy = {
+    version: 1,
+    regions: [
+      {
+        id: 'math', title: 'Math', keywords: ['study'],
+        subtopics: [
+          { id: 'algebra', title: 'Algebra', keywords: ['algebra', 'equation'] },
+          { id: 'geometry', title: 'Geometry', keywords: ['geometry', 'triangle'] },
+        ],
+      },
+      { id: 'casual', title: 'Casual', keywords: ['coffee'] },
+    ],
+  };
+  const session = makeSession([
+    user('study algebra equation'), assistant('ok'),
+    user('coffee'), assistant('sure'),
+    user('study geometry triangle'), assistant('done'),
+  ]);
+  const runs = regionRuns(session, mathTaxonomy);
+  assert.deepEqual(runs.map((r) => r.region), ['math/algebra', 'casual', 'math/geometry']);
+  const picked = selectFoldRange(session, mathTaxonomy);
+  assert.equal(picked.startSeq, 0);
+  assert.equal(picked.endSeq, 3);
+  assert.equal(picked.keptFromSeq, 4);
+  assert.equal(picked.currentRegion, 'math/geometry');
+});

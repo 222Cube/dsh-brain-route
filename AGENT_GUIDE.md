@@ -21,21 +21,35 @@ candidate, the first pre-step automatically runs session-shape → event cluster
 workspace's own `.brain-route/taxonomy.json` → rebuilds the index and uses it. `bootstrap.json`
 records the attempt per memory snapshot. `autoBootstrap: false` turns this off. A workspace with an
 existing seed/candidate (including this development workspace) is left alone. If there are no
-mixed sessions yet, it waits. Auto-generated names are raw top terms (`needsReview: true`); an LLM
-naming pass can improve them later.
+mixed sessions yet, it waits. Auto-generated region names and subtopic titles are raw top terms
+(`needsReview: true`); an LLM naming pass can improve them later. Large coarse regions also get
+an automatic finer BR-owned layer (`region.subtopics`), still local and deterministic.
 
-## Region and topic generation priority (v0.8.5)
+## Region and subtopic ownership (v0.9.0)
 
 - **BR coarse regions are the primary, high-priority region candidates.** Use the active BR taxonomy
   (the reviewed workspace taxonomy, or the user's bootstrap-generated taxonomy) as the high-level
   region set when choosing or extending regions.
-- **Memory-tree automatic topic clustering is intentionally parked.** Do not wire
-  `clusterTopicRecords` / `selectKeywordTopics` into topic generation, and do not present automatic
-  clustering as the default topic path for now. Hand-reviewed / assistant-curated topic design is
-  preferred.
-- Memory-tree topics come only from the workspace-owned editable topic directory
-  (`.memory-tree/topics.json`). Work subtopics derive from that user's own `work` topic entries.
-  Never put a user's topics in the package.
+- **BR owns its finer layer.** During first-run auto-bootstrap / `buildCandidateTaxonomy()`, each
+  coarse cluster with 12+ events is clustered again inside that region. The result is stored in
+  that region's `subtopics` (`id`, raw-term `title`, `keywords`, `size`, `needsReview: true`,
+  `generatedBy: 'br-bootstrap-kmeans'`). An existing personal taxonomy may also carry reviewed
+  `subtopics` explicitly.
+- **BR must not read memory-tree topics.** `.memory-tree/topics.json` is for the optional memory
+  tree only; BR classification and folding use BR's own `taxonomy.json`. Memory-tree automatic
+  topic clustering stays intentionally parked (do not wire `clusterTopicRecords` /
+  `selectKeywordTopics`).
+- **The memory tree is optional.** BR works with no `.memory-tree/` directory. Its topics remain
+  workspace-owned and editable; never put a user's topics in the package.
+
+## Portable memory export for any AI
+
+Users whose history lives in another AI can paste the prompt in
+[docs/portable-export-prompt.md](docs/portable-export-prompt.md) into that AI. It asks that AI to
+write BR-readable `记忆/YYYY-MM-DD_xxxxxxxx.md` files (speaker heading
+`**Name**（YYYY-MM-DD HH:MM:SS）`, visible messages only, no fabrication, secrets redacted). No
+DSH-specific exporter is required. After the files exist, the normal first-run auto-bootstrap can
+create the user's BR regions and subtopics; the user's optional memory tree can be built later.
 
 ## Commands (run from the workspace root)
 

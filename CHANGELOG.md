@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — 2026-12-29
+
+- **Any-AI portable memory export**: added `docs/portable-export-prompt.md` with copy-paste Chinese and English prompts. Any AI can turn its accessible conversation history (or an existing export) into BR-readable `记忆/YYYY-MM-DD_xxxxxxxx.md` files with the required speaker/timestamp heading, original-language visible messages, redaction of credentials, and no fabrication. No DSH-specific exporter is required. The prompt explicitly tells the other AI not to create BR taxonomy or memory-tree topics as a side effect.
+- **BR bootstrap now owns the finer layer**: `buildCandidateTaxonomy()` clusters each large coarse region's own events (12+ events) again with the existing local TF-IDF spherical k-means. Subtopics are written as that region's `subtopics` (`id`, raw-term `title`, `keywords`, `size`, `needsReview: true`, `generatedBy: 'br-bootstrap-kmeans'`), limit six per region, minimum two surviving subclusters. `discover-taxonomy.mjs` prints them; no LLM call is added. First-run auto-bootstrap writes them into the new personal taxonomy.
+- **BR subtopics decoupled from the optional memory tree**: `lib/router.js` no longer reads `.memory-tree/topics.json` (the v0.8.4 derivation is removed). Coarse region matching now includes that region's own BR subtopic keywords, so project words can route to the coarse region and then its subtopic. All regions may carry subtopics, not only `work`; injection and folding show `<region>/<subtopic>`.
+- **Folding generalized**: `lib/fold.js` splits runs by BR-owned subtopics for any coarse region and generic messages inherit that region's active subtopic.
+- **Memory tree remains optional**: BR works with no `.memory-tree/` directory. Memory-tree topics remain its own editable directory; its automatic topic clustering stays parked (v0.8.5 decision). The package ships no user topics.
+- Tests: router 31/31, fold 7/7, memory-tree 9/9.
+
 ## 0.8.5 — 2026-12-29
 
 - **Documented design decision (no runtime behavior change)**: BR coarse regions are the high-priority / primary region candidate set. The merged memory-tree's automatic topic-clustering helpers (`clusterTopicRecords` / `selectKeywordTopics`) are intentionally not wired into generation for now and are parked; hand-reviewed / assistant-curated BR-style division is preferred.

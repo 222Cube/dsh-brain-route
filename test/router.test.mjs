@@ -440,6 +440,27 @@ test('v0.6 phase 2: local event clustering builds a candidate taxonomy', () => {
   assert.ok(kws.includes('余额'));
 });
 
+test('v0.9 BR bootstrap makes a finer subtopic layer inside each large coarse region', () => {
+  const shared = ['project', 'shared', 'design', 'notes', 'review'];
+  const mk = (id, tokens) => ({ id, tokens, action: 'edit', text: tokens.join(' '), who: 'u', when: 't', file: 'f' });
+  const events = [
+    ...Array.from({ length: 8 }, (_, i) => mk(`a${i}`, ['compiler', 'parser', ...shared])),
+    ...Array.from({ length: 8 }, (_, i) => mk(`b${i}`, ['database', 'query', ...shared])),
+    ...Array.from({ length: 8 }, (_, i) => mk(`c${i}`, ['garden', 'coffee', 'weekend', 'music', 'photo'])),
+  ];
+  const cand = buildCandidateTaxonomy(events, { k: 2, subtopicK: 2 });
+  const region = cand.regions.find((r) => r.size === 16);
+  assert.ok(region);
+  assert.equal(region.subtopics.length, 2);
+  assert.deepEqual(region.subtopics.map((s) => s.size), [8, 8]);
+  assert.ok(region.subtopics.every((s) => s.id && s.title && s.keywords.length && s.needsReview === true));
+  assert.equal(region.subtopics[0].generatedBy, 'br-bootstrap-kmeans');
+  assert.ok(region.subtopics.some((s) => s.keywords.includes('compiler')));
+  assert.ok(region.subtopics.some((s) => s.keywords.includes('database')));
+  assert.equal(cand.stats.subtopics, 2);
+  assert.equal(cand.regions.find((r) => r.size === 8).subtopics, undefined);
+});
+
 test('v0.6 workspace taxonomy override is used by index and classify', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-tax-'));
   fs.mkdirSync(path.join(dir, '.brain-route'), { recursive: true });
@@ -457,7 +478,7 @@ test('v0.6 workspace taxonomy override is used by index and classify', () => {
   assert.equal(loadIndex(dir).entries[0].label, 'xylo');
 });
 
-test('v0.8.4 work subtopics derive only from that workspace’s own topics', () => {
+test('v0.9 BR subtopics live in BR taxonomy; optional memory-tree topics are ignored', () => {
   assert.ok(DEFAULT_TAXONOMY.regions.every((r) => !r.subtopics?.length));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-subtopics-'));
   fs.mkdirSync(path.join(dir, '.brain-route'), { recursive: true });
@@ -465,24 +486,24 @@ test('v0.8.4 work subtopics derive only from that workspace’s own topics', () 
   fs.writeFileSync(path.join(dir, '.brain-route', 'taxonomy.json'), JSON.stringify({
     version: 1,
     regions: [
-      { id: 'work', title: 'Work', keywords: ['deploy'] },
+      {
+        id: 'work', title: 'Work', keywords: ['deploy'],
+        subtopics: [{ id: 'cache', title: 'Cache design', keywords: ['cache', 'ttl'] }],
+      },
       { id: 'casual', title: 'Casual', keywords: ['coffee', 'music'] },
     ],
   }), 'utf8');
   fs.writeFileSync(path.join(dir, '.memory-tree', 'topics.json'), JSON.stringify({
     version: 1,
     regions: {
-      work: [
-        { id: 'cache', title: 'Cache design', terms: ['Cache', 'TTL'] },
-        { id: 'deploy', title: 'Deployment', terms: ['deploy', 'service'] },
-      ],
+      work: [{ id: 'not-br', title: 'Should be ignored', terms: ['cache', 'ttl'] }],
       casual: [{ id: 'music', title: 'Music', terms: ['music'] }],
     },
   }), 'utf8');
 
   const tax = loadWorkspaceTaxonomy(dir);
   const work = tax.regions.find((r) => r.id === 'work');
-  assert.deepEqual(work.subtopics.map((s) => s.id), ['cache', 'deploy']);
+  assert.deepEqual(work.subtopics.map((s) => s.id), ['cache']);
   assert.deepEqual(work.subtopics[0].keywords, ['cache', 'ttl']);
   assert.equal(tax.regions.find((r) => r.id === 'casual').subtopics, undefined);
 
@@ -494,8 +515,12 @@ test('v0.8.4 work subtopics derive only from that workspace’s own topics', () 
 
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-subtopics-empty-'));
   fs.mkdirSync(path.join(empty, '.brain-route'), { recursive: true });
+  fs.mkdirSync(path.join(empty, '.memory-tree'), { recursive: true });
   fs.writeFileSync(path.join(empty, '.brain-route', 'taxonomy.json'), JSON.stringify({
     version: 1, regions: [{ id: 'work', title: 'Work', keywords: ['cache'] }],
+  }), 'utf8');
+  fs.writeFileSync(path.join(empty, '.memory-tree', 'topics.json'), JSON.stringify({
+    version: 1, regions: { work: [{ id: 'not-br', title: 'Ignored', terms: ['cache'] }] },
   }), 'utf8');
   assert.equal(loadWorkspaceTaxonomy(empty).regions[0].subtopics, undefined);
 });
