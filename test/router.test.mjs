@@ -176,6 +176,31 @@ test('composeInjection is hard-capped and labels archive as data', () => {
   assert.ok(renderInjection(c, snippets).length > 0);
 });
 
+test('omitted-entry summary reports region leftovers and stays inside the hard cap', () => {
+  const now = Date.parse('2026-12-29T20:00:00+08:00');
+  const entries = ['alpha one', 'alpha two', 'alpha three', 'alpha four', 'alpha five'].map((text, i) => ({
+    id: `w${i + 1}`, who: 'assistant', when: `t${i + 1}`, at: now, text, label: 'work', importance: 0.5,
+  }));
+  const meta = {};
+  const got = pickRelevant({ version: 1, entries }, 'work', 'alpha', {
+    maxItems: 1, seen: new Set(['w1']), now, meta,
+  });
+  assert.equal(meta.regionTotal, 5);
+  assert.equal(meta.seenCount, 1);
+  assert.equal(meta.selected, 1);
+  assert.equal(meta.notInSnapshot, 4);
+  assert.equal(meta.otherCandidates, 3);
+  assert.ok(meta.topOmitted.length >= 1);
+
+  const c = { label: 'work', title: 'Work', depth: 2, hits: ['alpha'], omitted: meta };
+  const out = composeInjection(c, got, 600);
+  assert.ok(out.text.length <= 600);
+  assert.match(out.text, /not in this snapshot: 4 of 5 region entries/);
+  assert.match(out.text, /1 shown earlier; 3 other candidates not selected/);
+  assert.match(out.text, /other candidates: "/);
+  assert.match(out.text, /use memory_tree/);
+});
+
 test('build-index adds ids, at, importance and tags exported markdown', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-route-'));
   const mem = path.join(dir, '记忆');

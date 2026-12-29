@@ -330,10 +330,13 @@ export function apply(ctx, config = {}) {
         entries = [...index.entries.filter((e) => !(e.label === 'lessons' && lessonTexts.has(cleanText(e.text)))), ...lessons];
       }
       const usableIndex = entries === index.entries ? index : { ...index, entries };
+      const omittedMeta = {};
       const candidates = pickRelevant(usableIndex, route.region, text, {
         maxItems: Math.min(maxSnippets, snippetBudget(depth)), seen: new Set(st.seen), now: Date.now(), taxonomy,
+        meta: omittedMeta,
       });
       if (!candidates.length) return decision;
+      chosen.omitted = omittedMeta;
       const composed = composeInjection(chosen, candidates, maxChars);
       if (!composed.text) return decision;
 

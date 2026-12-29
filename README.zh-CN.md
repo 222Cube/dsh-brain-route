@@ -5,11 +5,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.9.0**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.9.1**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。**BR 的区域和细分全归 BR 自己管**：粗区是首要候选集，BR 自己的 bootstrap 可以在粗区内部再聚类，生成 `region.subtopics`；可选的记忆树不再是 BR 子区的来源，也不会打包任何人的示例。
 
-> 状态 v0.9.0：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy，并可在每个粗区内部生成 BR 自己的 subtopics。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 并入了本地 `memory_tree` 工具，加入增量索引/记忆树重建和按分区折叠（`brain_route_fold`）。**v0.9.0** 增加给任何 AI 用的可移植导出提示词，把 BR 子区收回 BR 自己管，记忆树对 BR 完全可选。v0.7.2 改用 MITNC-1.1 许可。
+> 状态 v0.9.1：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy，并可在每个粗区内部生成 BR 自己的 subtopics。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 并入了本地 `memory_tree` 工具，加入增量索引/记忆树重建和按分区折叠（`brain_route_fold`）。**v0.9.0** 增加给任何 AI 用的可移植导出提示词，把 BR 子区收回 BR 自己管，记忆树对 BR 完全可选。**v0.9.1** 在同一个 900 字符快照上限内多一行“未注入概况”。v0.7.2 改用 MITNC-1.1 许可。
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -62,7 +62,7 @@
 - **按分区折叠（`brain_route_fold`）**：把当前 session surface 上真实用户发言按 brain-route 分区切成连续 run（短/未知发言沿用上一区），找到最后一个 run 后，把它之前的内容从模型可见 surface 收起，替换成一条短指针消息；当前 run 及之后保持不动。走 model-free 的 `compaction/prune` 影子价格协议 + surface replace；原始 session 日志和记忆导出保留全部原文。支持 `dry_run`。
 - **子区归属（v0.9.0 已取代旧做法）**：v0.8.4 曾从 `.memory-tree/topics.json` 派生 work 子区。v0.9.0 把 BR 的所有子区收回到 BR 自己的 taxonomy（见第 7 节）；可选记忆树不再作为 BR 的子区来源。
 - **区域候选优先级（v0.8.5）**：**BR 粗区是优先级别最高的区域候选集**。记忆树的自动主题聚类辅助函数（`clusterTopicRecords` / `selectKeywordTopics`）现在有意**不接入**主题生成：先搁置，因为更偏好 BR 那种经过人工审阅/整理的分区设计。目前记忆树主题只来自工作区自己的可编辑主题目录，没有“从对话自动生成主题”这一步。这是已经定下的设计决定，不是漏了开关。
-- **测试**：`test/router.test.mjs`（31/31）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。完整历史见 [CHANGELOG.md](CHANGELOG.md)。
+- **测试**：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。完整历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 7 · v0.9.0：跨 AI 导出 & BR 自己管粗区/子区
 
@@ -70,7 +70,8 @@
 - **BR bootstrap 现在负责细分**：`buildCandidateTaxonomy()` / 首启 auto-bootstrap 运行时，每个够大的粗区簇（≥12 个事件）会在**该粗区内部**再用同一套本地 TF-IDF 球形 k-means 聚一层。结果写进 `region.subtopics`（`id`、原始词的 `title`、`keywords`、`size`、`needsReview: true`、`generatedBy: 'br-bootstrap-kmeans'`），每区最多 6 个子区，至少留 2 个有效子簇。区名是原始词，需人工/LLM 起名；不增加模型调用。`discover-taxonomy.mjs` 会把子区一并打印出来。
 - **BR 只认自己的 taxonomy**：`lib/router.js` 不再读 `.memory-tree/topics.json`。粗区匹配会包含用户自己 BR 子区的关键词，所以项目词仍能先路由到粗区、再落到子区。所有粗区都可以有子区，不只 work（如果用户的 taxonomy 有 `work` 粗区，就显示 `work/<子区>`）。折叠对所有区都用 `<region>/<subtopic>` run key；泛消息沿用当前粗区里的子区。
 - **记忆树变成可选**：BR 完全不需要 `.memory-tree/` 也能用。记忆树主题仍然是它自己的可选可编辑目录；它的自动主题聚类继续保持搁置（v0.8.5 的决定）；包里仍然不带任何用户主题。
-- **测试**：`test/router.test.mjs`（31/31）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
+- **v0.9.1——未注入概况行**：普通分区快照现在会在同一个 `maxChars` 硬预算内多留一行，例如 `not in this snapshot: 4 of 5 region entries (1 shown earlier; 3 other candidates not selected); other candidates: "…", "…". Ask to drill down or use memory_tree.`。它告诉模型这个分区还有多少条被故意留在索引里、其中多少条之前已看过、多少条本轮没选中，并附最多两条短线索；这行本身也封顶 220 字符。预算很紧时可能挤掉一条正文，但整个块仍不超过 900 字符。简单任务快车道不变。
+- **测试**：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 安装 & 用
 
@@ -109,7 +110,7 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 可选 embedding（v0.7.0）：`node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` 用 `@huggingface/transformers`（optionalDependency）+ `Xenova/multilingual-e5-small`（384维、q8 ONNX、走 hf-mirror）。第一次 4 折按会话留出：**embedding 83.5% vs 词面 75.7%** 覆盖率（同折；embedding 输入截断过→不是严格对照；不是准确率）。写 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；**不启用**。没装可选包时，原来的词面路径照常工作。
 
 配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）。
-测试：`test/router.test.mjs`（31/31）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
+测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 实话式的局限
 

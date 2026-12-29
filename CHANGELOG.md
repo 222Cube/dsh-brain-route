@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 — 2026-12-29
+
+- **Injected block now describes what it left out**: `pickRelevant()` can fill a metadata object with the region total, seen count, selected count, other unselected candidates and up to two short omitted clues. `composeInjection()` adds one compact line, by default like `not in this snapshot: 4 of 5 region entries (1 shown earlier; 3 other candidates not selected); other candidates: "…", "…". Ask to drill down or use memory_tree.`
+- The omitted line is part of the same hard `maxChars` budget (default 900 for the whole block), is itself capped at 220 characters, and can displace a snippet when the budget is tight. The simple-task lane is unchanged. No extra model call.
+- Tests: router 32/32, fold 7/7, memory-tree 9/9.
+
 ## 0.9.0 — 2026-12-29
 
 - **Any-AI portable memory export**: added `docs/portable-export-prompt.md` with copy-paste Chinese and English prompts. Any AI can turn its accessible conversation history (or an existing export) into BR-readable `记忆/YYYY-MM-DD_xxxxxxxx.md` files with the required speaker/timestamp heading, original-language visible messages, redaction of credentials, and no fabrication. No DSH-specific exporter is required. The prompt explicitly tells the other AI not to create BR taxonomy or memory-tree topics as a side effect.
