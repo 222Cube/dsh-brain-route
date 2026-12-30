@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.1
 // Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
-// dsh-brain-route — Host plugin, v0.5.
-// v0.4 + clarify-and-ask routing + alias/co-occurrence query expansion.
+// dsh-brain-route — Host plugin wiring (package version: package.json; see CHANGELOG).
+//
+// This file only wires DSH hooks and tools; routing, ranking, folding and
+// bootstrap logic live in lib/ and are pure (no DSH imports, no model calls).
+//   - memory_tree tool............ memory-tree/index.js (merged, optional data)
+//   - brain_route_fold tool....... this file + lib/fold.js
+//   - agent/pre-step.............. route, optional clarify, simple lane, inject snapshot
+//   - session/event............... compaction/end -> clear seen + arm one re-injection
+//   - state....................... <workspace>/.brain-route/sessions/<sid>.json (best effort)
+// Every hook is fail-open: an internal error returns the original decision.
+// Config keys: maxChars, maxSnippets, debug, simpleLane, autoBootstrap, memoryTree.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,15 +34,19 @@ const HANDLED_LIMIT = 60;
 const SEEN_LIMIT = 600;
 const states = new Map();
 
+/** Turn a session id into a single safe path segment (never escapes sessions/). */
 function safeSid(sid) {
   return String(sid || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'unknown';
 }
+/** Absolute path of the per-session state file for this workspace. */
 function stateFile(workspace, sid) {
   return path.join(workspace, '.brain-route', 'sessions', safeSid(sid) + '.json');
 }
+/** Initial per-session state schema. Keep in sync with normalizeState(). */
 function freshState() {
   return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [], regionUse: {}, feedback: [] };
 }
+/** Coerce persisted JSON into the current state schema; unknown fields are dropped. */
 function normalizeState(raw) {
   const s = freshState();
   if (!raw || typeof raw !== 'object') return s;
@@ -51,6 +64,7 @@ function normalizeState(raw) {
   }
   return s;
 }
+/** Load-or-create the in-memory state for one session (bounded cache). */
 function stateFor(sid, workspace) {
   let s = states.get(sid);
   if (s) return s;
@@ -59,6 +73,7 @@ function stateFor(sid, workspace) {
   while (states.size > SESSION_STATE_LIMIT) states.delete(states.keys().next().value);
   return s;
 }
+/** Best-effort JSON persistence; a failed write must never break a turn. */
 function persistState(workspace, sid, s) {
   try {
     const file = stateFile(workspace, sid);
@@ -67,6 +82,7 @@ function persistState(workspace, sid, s) {
   } catch { /* state persistence is best-effort, never breaks a turn */ }
 }
 
+/** Concatenate the text blocks of a DSH content array. */
 function blockText(content) {
   if (!Array.isArray(content)) return '';
   return content
@@ -87,6 +103,7 @@ function userRecords(messages) {
   return out;
 }
 
+/** Wrap an injected snapshot/pointer as a user-role message tagged source.kind. */
 function brainRouteMessage(text) {
   return {
     id: randomUUID(), role: 'user', content: [{ type: 'text', text }],
@@ -94,29 +111,23 @@ function brainRouteMessage(text) {
   };
 }
 
+/** Log a plugin warning without ever throwing into the host. */
 function warn(ctx, message) {
   try { ctx?.logger?.warn?.(`[brain-route] ${message}`); } catch { /* logging must never break the turn */ }
 }
+/** Opt-in structured debug trace (config.debug), still never throws. */
 function trace(debug, ctx, record) {
   try { if (debug) ctx.logger?.info?.(`[brain-route] ${JSON.stringify(record)}`); } catch { /* ignore */ }
 }
 
-export function apply(ctx, config = {}) {
-  const maxSnippets = Number.isFinite(Number(config.maxSnippets)) ? Math.max(1, Math.min(8, Number(config.maxSnippets))) : 4;
-  const maxChars = Math.max(160, Number.isFinite(Number(config.maxChars)) ? Number(config.maxChars) : 900);
-
-  // dsh-memory-tree is merged into this bundle as the memory_tree tool.
-  try {
-    applyMemoryTree(ctx, config.memoryTree && typeof config.memoryTree === 'object' ? config.memoryTree : {});
-  } catch (error) {
-    warn(ctx, `memory-tree registration failed: ${error?.message || error}`);
-  }
-
-  // Region-aware folding: replace everything older than the current
-  // brain-route region run with one short pointer message. No model call: the
-  // model-free prune protocol (compaction/prune + a surface replace) lets the
-  // token meter price the replacement. The raw session log keeps every event.
-  const foldTool = {
+/**
+ * Build the brain_route_fold tool definition. Range selection is pure
+ * (lib/fold.js); execute() only records compaction/prune and appends one
+ * pointer message with a surface replace op. dry_run never mutates.
+ * @returns {object} DSH tool definition
+ */
+function createFoldTool() {
+  return {
     name: 'brain_route_fold',
     description: 'Fold (collapse) all conversation history older than the current brain-route region run into one short pointer message, keeping the current region run and everything after it. Use when the user asks to compress/fold old topics, or when earlier topics are no longer needed. No model call: the old range leaves the model-visible surface, while the raw session log and memory exports still keep the originals.',
     parameters: {
@@ -186,13 +197,36 @@ export function apply(ctx, config = {}) {
       }
     },
   };
+}
+
+/**
+ * Register tools and hooks on a DSH host context.
+ * @param {object} ctx DSH context (effect/on/tools/logger)
+ * @param {object} [config] maxChars=900, maxSnippets=4, debug=false, simpleLane=true,
+ *   autoBootstrap=true, memoryTree={} — see README "Config keys".
+ */
+export function apply(ctx, config = {}) {
+  const maxSnippets = Number.isFinite(Number(config.maxSnippets)) ? Math.max(1, Math.min(8, Number(config.maxSnippets))) : 4;
+  const maxChars = Math.max(160, Number.isFinite(Number(config.maxChars)) ? Number(config.maxChars) : 900);
+
+  // 1) Merged memory_tree tool. Registration failure is non-fatal for routing.
   try {
-    ctx.effect(() => ctx.tools.register(foldTool));
+    applyMemoryTree(ctx, config.memoryTree && typeof config.memoryTree === 'object' ? config.memoryTree : {});
+  } catch (error) {
+    warn(ctx, `memory-tree registration failed: ${error?.message || error}`);
+  }
+
+  // 2) brain_route_fold: replace everything older than the current region run
+  // with one short pointer message. No model call: the model-free prune protocol
+  // (compaction/prune + surface replace) lets the token meter price the
+  // replacement. The raw session log keeps every event.
+  try {
+    ctx.effect(() => ctx.tools.register(createFoldTool()));
   } catch (error) {
     warn(ctx, `fold tool registration failed: ${error?.message || error}`);
   }
 
-  // Successful compaction: old snapshots are off the surface. Clear seen and
+  // 3) Successful compaction: old snapshots are off the surface. Clear seen and
   // arm a forced re-injection on the next real user message. Persist it.
   ctx.on('session/event', (session, event) => {
     try {
@@ -212,6 +246,8 @@ export function apply(ctx, config = {}) {
     }
   });
 
+  // 4) agent/pre-step: the main route -> rank -> inject pipeline. Every branch
+  // returns a decision object; errors fall back to the untouched decision.
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next();
     if (decision.kind !== 'enter' || !Array.isArray(decision.messages) || payload.signal?.aborted) return decision;
@@ -225,6 +261,8 @@ export function apply(ctx, config = {}) {
       workspace = agent?.session?.header?.cwd || process.cwd();
       sid = agent?.session?.id || 'unknown';
       st = stateFor(sid, workspace);
+      // First-run initialization is a no-op unless the workspace has no personal
+      // taxonomy and no candidate (see lib/auto-bootstrap.js).
       if (config.autoBootstrap !== false) {
         const boot = autoBootstrapTaxonomy(workspace);
         if (boot.changed) trace(Boolean(config.debug), ctx, { event: 'auto-bootstrap', regions: boot.regions });
@@ -254,7 +292,7 @@ export function apply(ctx, config = {}) {
         const ctitle = choice.title || regionTitle(choice.id, taxonomy);
         classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
       }
-      // v0.6 simple-task lane: a session already marked single_task skips the
+      // Simple-task lane: a session already marked single_task skips the
       // heavy region router; deliver task summary + session pack + lookup hits.
       if (!choice && classification.label !== 'lessons' && config.simpleLane !== false) {
         const simple = buildSimpleLane(workspace, sid, text, { maxChars });
@@ -274,6 +312,7 @@ export function apply(ctx, config = {}) {
           }
         }
       }
+      // Stateful route (accept / sticky / margin / two-push confirm) then clarify.
       let route = decideRegion(classification, st, text);
       if (choice) {
         route = { region: choice.id, how: 'user-choice', pending: null };
@@ -283,7 +322,8 @@ export function apply(ctx, config = {}) {
       st.pendingRegion = route.pending ? route.pending.region : null;
       st.pendingCount = route.pending ? route.pending.count : 0;
 
-      // Compaction re-injection bypasses the gate even for "继续".
+      // Gate: trivia (hi/ok/thanks/emoji) is not injected. A post-compaction
+      // re-injection bypasses the gate even for "继续".
       if (!choice && !(st.pendingReinject && route.region) && shouldGate(text)) {
         trace(Boolean(config.debug), ctx, { event: 'gate', top: classification.ranked[0]?.id || null });
         return decision;
@@ -321,7 +361,8 @@ export function apply(ctx, config = {}) {
 
       const index = loadIndex(workspace);
       if (!index) return decision;
-      // Lessons live in their own store (written at correction time). Merge them
+      // Index + lessons: lessons live in their own store (written at correction
+      // time). Merge them
       // for retrieval, overriding same-text indexed copies (their ids differ).
       const lessons = deepLessons(loadLessons(workspace));
       let entries = index.entries;

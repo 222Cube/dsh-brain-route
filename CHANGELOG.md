@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.2 — 2026-12-30 (comments, structure and docs only; no runtime behavior change)
+
+- **Agent-readable comments**: `index.js` and `lib/router.js` now start with a short module contract (responsibilities, config keys, data shapes, ownership rules); helper/export functions that lacked docs got one-line JSDoc. `lib/fold.js` and `memory-tree/index.js` got explicit API/contract headers.
+- **Structure**: the `brain_route_fold` tool definition was extracted out of `apply()` into a top-level `createFoldTool()` factory (same tool name, parameters, behavior and registration).
+- **Initialization documents**: `AGENT_GUIDE.md` now has an “Initialization and self-check” checklist (install/load, exports, active taxonomy, index, session shape, first-run bootstrap, session state, optional memory tree) and its stale “six regions / 8-region candidate” wording was removed. Both READMEs link to the checklist.
+- Tests: router 32/32, fold 7/7, memory-tree 9/9.
+
 ## 0.9.1 — 2026-12-29
 
 - **Injected block now describes what it left out**: `pickRelevant()` can fill a metadata object with the region total, seen count, selected count, other unselected candidates and up to two short omitted clues. `composeInjection()` adds one compact line, by default like `not in this snapshot: 4 of 5 region entries (1 shown earlier; 3 other candidates not selected); other candidates: "…", "…". Ask to drill down or use memory_tree.`

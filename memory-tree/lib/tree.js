@@ -111,6 +111,7 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, Math.trunc(n)));
 }
 
+/** Strip harness/BR/memory-tree envelopes and collapse whitespace (memory-tree-local variant). */
 export function cleanText(input) {
   let s = String(input || '');
   for (const re of SCAFFOLD_RE) s = s.replace(re, ' ');
@@ -277,6 +278,7 @@ export function parseExportFile(absPath, file = path.basename(absPath)) {
   return out;
 }
 
+/** List 记忆/YYYY-MM-DD_xxxxxxxx.md export filenames for this workspace, sorted. */
 export function listExportFiles(workspace) {
   const memoryDir = path.join(path.resolve(workspace), '记忆');
   if (!fs.existsSync(memoryDir)) return [];
@@ -295,6 +297,7 @@ function fileSig(file) {
   }
 }
 
+/** Stable 16-hex stamp of exports + active/seed taxonomy + optional topics (drives cache refresh). */
 export function sourceStampFor(workspace) {
   workspace = path.resolve(workspace);
   const memoryDir = path.join(workspace, '记忆');
@@ -778,6 +781,7 @@ function readParsedFile(workspace, file) {
   return messages;
 }
 
+/** Absolute path of the cached memory tree (.memory-tree/tree.json). */
 export function treePath(workspace) {
   return path.join(path.resolve(workspace), TREE_REL);
 }
@@ -1205,6 +1209,7 @@ function queryWeights(nodes, query) {
   return { qTokens, weights, total };
 }
 
+/** Search topic/chunk cards; an empty query lists the region directory. Returns ranked cards + stats. */
 export function searchTree(tree, query, options = {}) {
   const q = String(query ?? '').trim();
   const limit = clamp(options.limit ?? 6, 1, 20);
@@ -1308,6 +1313,7 @@ function clipRawMessage(text, budget) {
   return { text: `${text.slice(0, Math.max(0, cap - 1)).trimEnd()}…`, truncated: true };
 }
 
+/** Open one card: region/topic -> paged child cards; evidence chunk -> original messages with file:line. */
 export function openNode(tree, workspace, id, options = {}) {
   const node = tree.nodes?.[id];
   if (!node) throw new Error(`memory-tree: unknown card id "${id}"`);

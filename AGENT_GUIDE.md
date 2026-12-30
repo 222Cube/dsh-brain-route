@@ -5,25 +5,31 @@ own docs are Chinese/English, but the operating instructions are for the model.
 
 ## Two tracks — never mix them up
 
-1. **Active track (what we use)** — the existing six-region seed (`taxonomy.json`)
-   or a reviewed `.brain-route/taxonomy.json`. **Keep this active unless the user
-   explicitly approves a replacement.**
+1. **Active track (what runtime uses)** — the reviewed/personal
+   `<workspace>/.brain-route/taxonomy.json` if present; otherwise the bundled seed
+   `taxonomy.json` (a replaceable development seed, no personal data). **Keep the
+   active track in place unless the user explicitly approves a replacement.**
 2. **Experimental track (an agent's testbed)** — `.brain-route/taxonomy.candidate.json`
-   and its derivatives. The current candidate has 8 regions from local clustering.
-   **Do not promote a candidate automatically.** Never overwrite the seed with it.
+   and its derivatives (`taxonomy.candidate.named.json`,
+   `taxonomy.embedding.candidate.json`, `taxonomy.optimized.json`). **Do not
+   promote a candidate automatically.** Never overwrite the active taxonomy or the
+   bundled seed with a candidate.
 
 If the user says “keep using the old regions”, that means the active track stays as is.
 
-## First-run auto-bootstrap (v0.7.1)
+## First-run auto-bootstrap (current behavior)
 
 In a **fresh workspace** that has `记忆/` exports but no `.brain-route/taxonomy.json` and no
-candidate, the first pre-step automatically runs session-shape → event clustering → writes that
-workspace's own `.brain-route/taxonomy.json` → rebuilds the index and uses it. `bootstrap.json`
-records the attempt per memory snapshot. `autoBootstrap: false` turns this off. A workspace with an
-existing seed/candidate (including this development workspace) is left alone. If there are no
-mixed sessions yet, it waits. Auto-generated region names and subtopic titles are raw top terms
-(`needsReview: true`); an LLM naming pass can improve them later. Large coarse regions also get
-an automatic finer BR-owned layer (`region.subtopics`), still local and deterministic.
+candidate, the first pre-step (or manual `node bootstrap.mjs --workspace .`) runs
+session-shape → event clustering (including BR-owned `region.subtopics`) → writes that
+workspace's own `.brain-route/taxonomy.json` (`kind: "personal-auto"`, `needsReview: true`)
+→ rebuilds the routing index → writes `.brain-route/bootstrap.json`. The marker is keyed by a
+memory snapshot signature (file count:size:mtime), so one snapshot is not retried forever.
+`autoBootstrap: false` turns this off. It does nothing when a personal taxonomy or a candidate
+already exists; with no `记忆/` exports it returns `no 记忆 exports yet`, and with no
+`mixed` sessions it records `status: "waiting"`. Auto-generated names and subtopic titles are
+raw top terms until an LLM naming pass. Use `bootstrap.mjs --workspace .` to run the same path
+manually and see its JSON result. The bundled seed is never overwritten.
 
 ## Region and subtopic ownership (v0.9.0)
 
@@ -42,6 +48,57 @@ an automatic finer BR-owned layer (`region.subtopics`), still local and determin
 - **The memory tree is optional.** BR works with no `.memory-tree/` directory. Its topics remain
   workspace-owned and editable; never put a user's topics in the package.
 
+## Initialization and self-check
+
+Run these checks from the **workspace root** with the plugin's Node runtime. Nothing here makes a
+model call. The active taxonomy is never auto-replaced by candidate files.
+
+1. **Install / load** — the bundle is installed into the DSH profile (`package.json` `version`,
+   `engines.dsh`). The source tree can be newer than the running process: after an update the
+   plugin must be reloaded by the user (cost notice first); until then runtime behavior is the old
+   loaded code. Do not claim new code is active without that reload.
+2. **Exports** — `记忆/YYYY-MM-DD_xxxxxxxx.md` exists (see `docs/portable-export-prompt.md`).
+   `记忆/导出.mjs` is optional for DSH sessions. Missing exports mean no routing index and no
+   first-run bootstrap.
+3. **Taxonomy** — active = `<workspace>/.brain-route/taxonomy.json` if present, else package
+   `taxonomy.json` (seed). It must parse to `{ regions: [...] }` with unique `id`s. A reviewed
+   personal taxonomy may carry explicit `subtopics`; candidate files are experimental only.
+4. **Index** — `<workspace>/.brain-route/index.json` (v1) is built by
+   `node build-index.mjs --workspace .`. Missing/unreadable index makes the pre-step return the
+   untouched decision (no snapshot). Re-run after changing taxonomy keywords or exports.
+5. **Session shape (optional for simple lane)** — `node classify-sessions.mjs --workspace .` writes
+   `.brain-route/session-types.json`.
+6. **First-run bootstrap** — automatic on the first pre-step when the fresh-workspace preconditions
+   hold, or run `node bootstrap.mjs --workspace .` manually. Inspect `.brain-route/bootstrap.json`
+   for `status` (`activated` / `waiting` / `error`) and `lastAttemptSig`. A workspace with an
+   existing personal taxonomy skips auto-bootstrap by design (no `bootstrap.json` is expected);
+   rebuild the index manually if needed.
+7. **Runtime state** — `.brain-route/sessions/<sid>.json` is created lazily by the plugin
+   (currentRegion, seen, handled, awaitChoice, pendingReinject, regionUse, feedback, …). Delete a
+   session file only if the user wants that session's routing memory reset.
+8. **Memory tree (optional)** — `.memory-tree/` is owned by the memory-tree tool and built lazily;
+   BR routing/folding never reads `.memory-tree/topics.json`. Do not create `.memory-tree/` as
+   an initialization requirement for BR.
+
+Quick checks (run from the **workspace root**; the router test reads `./记忆`):
+
+```powershell
+node <plugin-dir>\test\router.test.mjs
+node <plugin-dir>\test\fold.test.mjs
+node <plugin-dir>\memory-tree\test\tree.test.mjs
+# or, where child processes are allowed:
+# node --test <plugin-dir>\test\router.test.mjs <plugin-dir>\test\fold.test.mjs <plugin-dir>\memory-tree\test\tree.test.mjs
+node <plugin-dir>\validate-taxonomy.mjs --workspace .   # optional report; never activates a candidate
+```
+
+Expected: router 32/32, fold 7/7, memory-tree 9/9. If `node --test` fails with
+`spawn EPERM` inside a confined Windows sandbox, run each file directly as above
+(the test runner cannot spawn child processes there); the direct commands still
+run all assertions in-process.
+
+If a check fails, report the exact path/JSON error first; do not “fix” initialization by copying
+a candidate over the active taxonomy.
+
 ## Portable memory export for any AI
 
 Users whose history lives in another AI can paste the prompt in
@@ -55,6 +112,7 @@ create the user's BR regions and subtopics; the user's optional memory tree can 
 
 ```powershell
 node .\记忆\导出.mjs
+node <plugin-dir>\bootstrap.mjs --workspace .
 node <plugin-dir>\build-index.mjs --workspace .
 node <plugin-dir>\classify-sessions.mjs --workspace .
 node <plugin-dir>\simple-lane.mjs --workspace . --session <id> --query "<question>"
@@ -93,6 +151,10 @@ use the dominant language of that cluster's examples; `name_en` is always Englis
 ## Golden rules
 
 - **The user decides** before a candidate replaces an active taxonomy.
-- Never say a candidate is active/enabled when it is not.
+- Never say a candidate is active/enabled when it is not; a new source version is not “live”
+  until the running plugin has been reloaded.
 - No extra model call unless the user has agreed; say what will be spent.
-- Keep the old six regions working. Candidate work is a testbed only.
+- Keep the active taxonomy working. Candidate work is a testbed only.
+- BR owns coarse regions and `region.subtopics`; never read `.memory-tree/topics.json` for
+  BR classification or folding. Memory-tree automatic clustering stays parked.
+- Comments/docs describe the code in the source tree; do not infer runtime version from mtimes.
