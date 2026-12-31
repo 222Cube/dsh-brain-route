@@ -1,5 +1,6 @@
 {
   "name": "dsh-brain-route",
+  "version": "0.10.0",
   "description": "DSH bundle: Context preprocessing (超级无敌杂交版) plus a merged memory_tree tool. Adds the v0.10 every-turn memory brief (recent sessions with age-based forgetting tiers, global hot-region ledger, BR taxonomy tree, real tokenMeter context pressure, compaction wake cards and pre-compaction auto-fold), a working notebook tool and automatic file/URL ledger, and grapheme-safe emoji clipping. Also includes routing, simple-task lane, auto-bootstrap, lessons, region health, nightly report, optional embeddings, incremental rebuilds and region-aware folding; memory-tree topics remain optional; MITNC-1.1, v0.10.0.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
