@@ -1,7 +1,6 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.9.2",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) and the merged memory_tree tool — gate, routing, simple-task lane, candidate taxonomy, shallow/deep lessons, region health, nightly report, optional embeddings, first-run auto-bootstrap with BR-owned coarse regions and reviewable nested subtopics, portable any-AI memory export prompt, layered optional local memory index, incremental rebuilds, region-aware folding, and a compact in-cap summary of region entries omitted from each snapshot; memory-tree topics are optional and its automatic clustering stays parked; MITNC-1.1, v0.9.2.",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) plus a merged memory_tree tool. Adds the v0.10 every-turn memory brief (recent sessions with age-based forgetting tiers, global hot-region ledger, BR taxonomy tree, real tokenMeter context pressure, compaction wake cards and pre-compaction auto-fold), a working notebook tool and automatic file/URL ledger, and grapheme-safe emoji clipping. Also includes routing, simple-task lane, auto-bootstrap, lessons, region health, nightly report, optional embeddings, incremental rebuilds and region-aware folding; memory-tree topics remain optional; MITNC-1.1, v0.10.0.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
@@ -18,6 +17,10 @@
     "lib/region-health.js",
     "lib/auto-bootstrap.js",
     "lib/fold.js",
+    "lib/text-utils.js",
+    "lib/memory-store.js",
+    "lib/memory-brief.js",
+    "lib/note-tool.js",
     "taxonomy.json",
     "build-index.mjs",
     "classify-sessions.mjs",

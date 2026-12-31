@@ -266,7 +266,9 @@ function makeCtx() {
     logger: { warn() {}, info() {} },
     on(name, fn) { handlers.set(name, fn); return () => {}; },
   };
-  apply(ctx, { maxChars: 900 });
+  // Older integration tests cover routing/folding only; memory brief and the
+  // hot-region prior have their own test file.
+  apply(ctx, { maxChars: 900, memoryBrief: false, hotBias: false });
   return { ctx, handlers };
 }
 

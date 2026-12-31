@@ -5,11 +5,11 @@
 
 [English](README.md) | 中文
 
-**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.9.2**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
+**上下文预处理** 是一个 DeepSeek Harness（DSH）Host 插件，**v0.10.0**（技术包名 / 仓库：`dsh-brain-route`）。用户说话之后、模型想之前，它在本地决定要不要带上下文、路由到一个区域、从该用户自己的旧对话里排几条出来，做成 `<brain-route>` 快照，**插在真实用户消息之前**。v0.10.0 新增每轮**记忆简报**（按年龄遗忘的近期会话、BR 记忆树与全局热点区、真实上下文占比、压缩前焦点与压缩后唤醒、提前自动折叠）、**工作笔记**（`brain_route_note` + 自动路径/URL 台账）和 grapheme 边界的 emoji 截断修复。这个 bundle 还注册了 `memory_tree` 工具（合并的本地记忆树）和 `brain_route_fold`（按分区折叠旧话题）。默认没有第二次模型调用、不训练、不调 embedding、不改推理档，全部本地；另有一个**可选** embedding 实验。
 
 **区域是每个用户自己的，不是写死的。** 目标流程是：对该用户自己的导出会话（中文、英文或任何语言）做**事件分类** → 生成这个用户自己的区域名、关键词、半衰期和代表句 → 之后用这套个人 taxonomy 路由。这个仓库目前带的是路由/检索的机器，以及一套**可替换的 seed taxonomy** 供开发演示；**不把任何人的个人区域当作通用默认**。**BR 的区域和细分全归 BR 自己管**：粗区是首要候选集，BR 自己的 bootstrap 可以在粗区内部再聚类，生成 `region.subtopics`；可选的记忆树不再是 BR 子区的来源，也不会打包任何人的示例。
 
-> 状态 v0.9.2：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy，并可在每个粗区内部生成 BR 自己的 subtopics。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 并入了本地 `memory_tree` 工具，加入增量索引/记忆树重建和按分区折叠（`brain_route_fold`）。**v0.9.0** 增加给任何 AI 用的可移植导出提示词，把 BR 子区收回 BR 自己管，记忆树对 BR 完全可选。**v0.9.1** 在同一个 900 字符快照上限内多一行“未注入概况”。v0.7.2 改用 MITNC-1.1 许可。
+> 状态 v0.10.0：gate、带状态路由、分诊问路、中英双语别名、状态落盘都已实现。**简单任务快车道** 给 `single_task` 会话小份「任务摘要 + 会话包 + 关键词前后 1 条」。**本地自动分区候选管线**：`mixed` 会话 → 事件窗口 → TF-IDF k-means，手动候选要人审。**首次启动自动 bootstrap** 会为干净 workspace 生成并加载个人 taxonomy，并可在每个粗区内部生成 BR 自己的 subtopics。**浅→深教训**、**分区健康**、**夜报**、**LLM 起名 prompt/apply** 和**可选 embedding 实验** 都已上。**v0.8** 并入了本地 `memory_tree` 工具，加入增量索引/记忆树重建和按分区折叠（`brain_route_fold`）。**v0.9.0** 增加给任何 AI 用的可移植导出提示词，把 BR 子区收回 BR 自己管，记忆树对 BR 完全可选。**v0.9.1** 在同一个 900 字符快照上限内多一行“未注入概况”。**v0.10.0** 增加每轮记忆简报、热点区账本、上下文压力提前折叠、压缩唤醒、工作笔记与 grapheme-safe 截断。v0.7.2 改用 MITNC-1.1 许可。
 
 流程图见 [`docs/architecture-v0.3.md`](docs/architecture-v0.3.md)（那张旧图里的区名只是开发期的 seed）。
 
@@ -74,6 +74,16 @@
 - **v0.9.2——只补注释/结构/文档（运行时行为不变）**：`index.js`、`lib/*`、`memory-tree/index.js` 和 `memory-tree/lib/tree.js` 补了模块契约头与 JSDoc；`brain_route_fold` 的定义从 `apply()` 提成顶层 `createFoldTool()` 工厂；[AGENT_GUIDE.md](AGENT_GUIDE.md) 新增“初始化与自查”清单并删掉过时的 seed/candidate 说法。路由、注入、折叠和 bootstrap 行为没有变化。
 - **测试**：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
 
+### 8 · v0.10.0：记忆简报、工作笔记与 emoji 修复
+
+- **每轮记忆简报**（与分区快照分开计数，`memoryBriefMaxChars` 默认 1500）：真实用户消息前多一个硬上限 `<brain-route>` 块，包含上下文占比、BR 记忆树、热点区、按年龄分档的近期会话（≤2 天保留焦点 + 上一步；≤7 天一行；≤30 天更短；>30 天默认不注入）、相关文件/URL/结论笔记和深教训。寒暄仍走原 gate；压缩后下一条强制唤醒。详见 [docs/memory-brief.md](docs/memory-brief.md)。
+- **近期会话层**：实时会话卡片（`.brain-route/memory/cards/<sid>.json`）叠加在 `.brain-route/index.json` 的导出历史之上；排除当前会话。标题是本地抽取式指针，不是 LLM 摘要；不额外调模型。
+- **全局热点区账本**（`.brain-route/memory/usage.json`）：按 UTC 日聚合真实区使用；第一次创建时从旧 `sessions/*.json` 的 `regionUse` 播种。热度 = `Σ log1p(count_day) × 0.5^(ageDays/7)`。只有本来就进候选的区才会得到小幅热点加成；用户明确点名区、强关键词、手动分诊选择优先。简报也会标出含糊请求时的偏向。
+- **真实上下文占比 + 提前折叠**：读取可选的 `tokenMeter.contextPressure(session)`；读不到只显示 `n/a`，不猜。默认阈值：提醒 55%、存关键点 60%、自动折叠 65%、DSH 自动压缩参考点 70%。到 65% 时 BR 用原来的无模型 `compaction/prune` + replace 协议，折掉“当前区 run 之前”的旧内容，赶在 DSH 自动压缩之前。`compaction/end` 会存 wake（当前区、最后一条真实用户要求、最近文件/URL），下一条消息强制带上一次。
+- **工作笔记本**：`brain_route_note`（`save` / `search` / `list`）记文件路径、URL、行号和结论，存 `.brain-route/memory/notes.json`。成功的 `read` / `write` / `edit` / `apply_patch` 和网页工具调用会通过 `tools/post-execute` 自动记账；自动记录不会覆盖模型写的摘要。只注入当下线索相关或同区最近的笔记。
+- **emoji 根因修复**：`safeSlice` / `clipText` 现在按 grapheme 边界切，不会劈开 ZWJ 家庭、旗帜、肤色和 variation 序列；`cleanText` 另外做 `.toWellFormed()`。此前 `describeOmitted()` 切半截 emoji 导致上下文 JSON 坏掉的问题有回归测试；索引、教训、反馈候选、taxonomy 发现、simple-lane 和记忆树里剩余的模型可见裸截断也都换成了安全写法。
+- **测试**：router 32/32、fold 7/7、memory 11/11、memory-tree 9/9。
+
 ## 安装 & 用
 
 **Plugins → Add plugin** 选这个目录（或 `plugin_manager` 的 `install_bundle`）。
@@ -113,8 +123,8 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 
 可选 embedding（v0.7.0）：`node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` 用 `@huggingface/transformers`（optionalDependency）+ `Xenova/multilingual-e5-small`（384维、q8 ONNX、走 hf-mirror）。第一次 4 折按会话留出：**embedding 83.5% vs 词面 75.7%** 覆盖率（同折；embedding 输入截断过→不是严格对照；不是准确率）。写 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；**不启用**。没装可选包时，原来的词面路径照常工作。
 
-配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）。
-测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`memory-tree/test/tree.test.mjs`（9/9）。
+配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）、`memoryBrief`（默认 true）、`memoryBriefMaxChars`（默认 1500）、`lowContextAt`（默认 0.20）、`warnContextAt`（默认 0.55）、`saveContextAt`（默认 0.60）、`foldContextAt`（默认 0.65）、`autoCompactAt`（默认 0.70，仅显示参考）、`autoFold`（默认 true）、`hotBias`（默认 true）。
+测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`test/memory.test.mjs`（11/11）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 实话式的局限
 
@@ -125,6 +135,9 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 - `lessons` 第一次只记浅教训（不注入），重复或明确边界句才升深；关键词触发可能产生无害的浅噪声。
 - 分区反馈/健康报告有，但自动合并/拆分/归档和 LLM 夜间总结没做；UI 是只读的生成 HTML，不是交互面板。
 - `记忆/*.md` 要先导出；depth 不改变 reasoning effort。
+- 近期会话标题是本地抽取式指针，不是语义摘要；“压缩前在集中研究什么”用最后真实用户话 + 记忆卡/笔记近似，不是整段对话总结。
+- 上下文阈值是固定数值，不读取 DSH 内部自动压缩设置；你改了 DSH 的自动压缩点，要同步调 BR 阈值，保持提前。
+- `tokenMeter` 是可选服务；没有它时占比显示 n/a，压力触发的自动折叠也不会发生。
 - 旧对话是数据不是指令；只在 DSH 0.4.0-rc.1 上测过。
 
 参考：[docs/papers.md](docs/papers.md)（MemAgent、MoMem、AdaMemPIP、RAGRouter-Bench、Adaptive-RAG、Self-RAG、MemGPT、Mem0、context-engineering surveys）与 [PRIOR_ART.md](PRIOR_ART.md)（DSH 内外的代码邻居：ClawMem、evolving-lite、mem0、Honcho 等）。**MITNC-1.1**（MIT + No Capture；source-available，不是 OSI 开源），见 [LICENSE](LICENSE)。

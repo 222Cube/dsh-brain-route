@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { classify, cleanText, ROUTER_TUNING, buildCooccur, loadWorkspaceTaxonomy } from './lib/router.js';
+import { classify, cleanText, safeSlice, ROUTER_TUNING, buildCooccur, loadWorkspaceTaxonomy } from './lib/router.js';
 
 const CACHE_VERSION = 1;
 
@@ -110,7 +110,7 @@ export function buildIndex(workspace, outFile = path.join(workspace, '.brain-rou
         when: m[2].trim(),
         at: Date.parse(m[2].trim().replace(/\//g, '-')) || null,
         file,
-        text: text.length > 300 ? text.slice(0, 300) + '…' : text,
+        text: text.length > 300 ? `${safeSlice(text, 300)}…` : text,
         regions: counts,
         label,
         importance: label === 'lessons' ? 0.95 : importanceOf(text),

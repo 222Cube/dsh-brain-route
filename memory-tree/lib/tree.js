@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { safeSlice } from '../../lib/text-utils.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TREE_REL = path.join('.memory-tree', 'tree.json');
@@ -115,7 +116,7 @@ function clamp(value, min, max) {
 export function cleanText(input) {
   let s = String(input || '');
   for (const re of SCAFFOLD_RE) s = s.replace(re, ' ');
-  return s.replace(/\s+/g, ' ').trim();
+  return s.replace(/\s+/g, ' ').trim().toWellFormed();
 }
 
 function isHarnessMessage(text) {
@@ -200,7 +201,7 @@ function plain(input) {
 
 function clip(input, max) {
   const s = String(input || '').trim();
-  return s.length > max ? `${s.slice(0, Math.max(0, max - 1)).trimEnd()}…` : s;
+  return s.length > max ? `${safeSlice(s, Math.max(0, max - 1)).trimEnd()}…` : s;
 }
 
 function splitSentences(text) {
@@ -386,8 +387,8 @@ function matchLabel(map, file, message) {
   for (const entry of candidates) {
     const indexed = cleanText(entry.text).replace(/…$/, '');
     if (!indexed) continue;
-    const a = message.text.slice(0, 160);
-    const b = indexed.slice(0, 160);
+    const a = safeSlice(message.text, 160);
+    const b = safeSlice(indexed, 160);
     if (a === b || a.startsWith(b) || b.startsWith(a)) return entry;
   }
   return candidates.length === 1 ? candidates[0] : null;
@@ -1310,7 +1311,7 @@ function clipRawMessage(text, budget) {
   const cap = Math.min(budget, RAW_MAX_MESSAGE_CHARS);
   if (cap <= 0) return { text: '', truncated: true };
   if (text.length <= cap) return { text, truncated: false };
-  return { text: `${text.slice(0, Math.max(0, cap - 1)).trimEnd()}…`, truncated: true };
+  return { text: `${safeSlice(text, Math.max(0, cap - 1)).trimEnd()}…`, truncated: true };
 }
 
 /** Open one card: region/topic -> paged child cards; evidence chunk -> original messages with file:line. */

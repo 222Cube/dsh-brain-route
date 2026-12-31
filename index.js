@@ -6,11 +6,20 @@
 // bootstrap logic live in lib/ and are pure (no DSH imports, no model calls).
 //   - memory_tree tool............ memory-tree/index.js (merged, optional data)
 //   - brain_route_fold tool....... this file + lib/fold.js
-//   - agent/pre-step.............. route, optional clarify, simple lane, inject snapshot
-//   - session/event............... compaction/end -> clear seen + arm one re-injection
+//   - brain_route_note tool....... lib/note-tool.js + lib/memory-store.js
+//   - agent/pre-step (route)...... route, optional clarify, simple lane, inject snapshot
+//   - agent/pre-step (memory)..... every-turn memory brief: pressure gauge,
+//                                   recent sessions, tree/hot regions, notes,
+//                                   compaction wake, auto-fold before DSH's limit
+//   - tools/post-execute.......... fold successful file reads/writes + web URLs
+//                                   into the working notebook (no model call)
+//   - session/event............... compaction/end -> clear seen + wake card +
+//                                   arm one re-injection
 //   - state....................... <workspace>/.brain-route/sessions/<sid>.json (best effort)
 // Every hook is fail-open: an internal error returns the original decision.
-// Config keys: maxChars, maxSnippets, debug, simpleLane, autoBootstrap, memoryTree.
+// Config keys: maxChars, maxSnippets, debug, simpleLane, autoBootstrap, memoryTree,
+//   memoryBrief, memoryBriefMaxChars, lowContextAt, warnContextAt, saveContextAt,
+//   foldContextAt, autoCompactAt, autoFold, hotBias.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,10 +30,16 @@ import {
   clarifyCandidates, parseChoice, renderClarify, loadWorkspaceTaxonomy,
 } from './lib/router.js';
 import { buildSimpleLane } from './lib/simple-lane.js';
-import { loadLessons, rememberLesson, deepLessons } from './lib/lessons.js';
+import { loadLessons, rememberLesson, deepLessons, strengthAt } from './lib/lessons.js';
 import { autoBootstrapTaxonomy } from './lib/auto-bootstrap.js';
 import { apply as applyMemoryTree } from './memory-tree/index.js';
 import { selectFoldRange } from './lib/fold.js';
+import {
+  loadCard, saveCard, touchCard, setCardRegion, recordUsage, hotRegions, loadEpisodes,
+  loadNotes, selectRelevantNotes, notesForSession, recordToolObservation,
+} from './lib/memory-store.js';
+import { renderMemoryBrief, applyHotBias } from './lib/memory-brief.js';
+import { createNoteTool } from './lib/note-tool.js';
 
 export const name = 'brain-route';
 export const inject = ['tools'];
@@ -44,7 +59,7 @@ function stateFile(workspace, sid) {
 }
 /** Initial per-session state schema. Keep in sync with normalizeState(). */
 function freshState() {
-  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [], regionUse: {}, feedback: [] };
+  return { currentRegion: null, pendingRegion: null, pendingCount: 0, seen: [], handled: [], memoryHandled: [], pendingReinject: false, awaitChoice: null, simpleSeen: [], regionUse: {}, feedback: [] };
 }
 /** Coerce persisted JSON into the current state schema; unknown fields are dropped. */
 function normalizeState(raw) {
@@ -55,6 +70,7 @@ function normalizeState(raw) {
   s.pendingCount = Number.isFinite(Number(raw.pendingCount)) ? Number(raw.pendingCount) : 0;
   s.seen = Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string').slice(-SEEN_LIMIT) : [];
   s.handled = Array.isArray(raw.handled) ? raw.handled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
+  s.memoryHandled = Array.isArray(raw.memoryHandled) ? raw.memoryHandled.filter((x) => typeof x === 'string').slice(-HANDLED_LIMIT) : [];
   s.pendingReinject = raw.pendingReinject === true;
   s.simpleSeen = Array.isArray(raw.simpleSeen) ? raw.simpleSeen.filter((x) => typeof x === 'string').slice(-100) : [];
   s.regionUse = raw.regionUse && typeof raw.regionUse === 'object' && !Array.isArray(raw.regionUse) ? raw.regionUse : {};
@@ -103,12 +119,24 @@ function userRecords(messages) {
   return out;
 }
 
-/** Wrap an injected snapshot/pointer as a user-role message tagged source.kind. */
-function brainRouteMessage(text) {
+/** Wrap an injected snapshot/pointer/brief as a user-role message tagged source.kind. */
+function brainRouteMessage(text, form = 'snapshot') {
   return {
     id: randomUUID(), role: 'user', content: [{ type: 'text', text }],
-    source: { kind: 'brain-route', form: 'snapshot', sections: [{ name: 'brain-route', text }] },
+    source: { kind: 'brain-route', form, sections: [{ name: 'brain-route', text }] },
   };
+}
+
+/** Read the live token-pressure gauge from the optional tokenMeter service. */
+function readPressure(tokenMeter, session) {
+  try {
+    if (!tokenMeter || typeof tokenMeter.contextPressure !== 'function' || !session) return null;
+    const p = tokenMeter.contextPressure(session) || {};
+    const tokens = Number(p.pressureTokens);
+    const window = Number(p.contextWindow);
+    if (!Number.isFinite(tokens) || !Number.isFinite(window) || window <= 0) return null;
+    return { tokens, window, ratio: tokens / window };
+  } catch { return null; }
 }
 
 /** Log a plugin warning without ever throwing into the host. */
@@ -118,6 +146,57 @@ function warn(ctx, message) {
 /** Opt-in structured debug trace (config.debug), still never throws. */
 function trace(debug, ctx, record) {
   try { if (debug) ctx.logger?.info?.(`[brain-route] ${JSON.stringify(record)}`); } catch { /* ignore */ }
+}
+
+/**
+ * Collapse all history older than the current BR region run. Shared by the
+ * brain_route_fold tool and the high-pressure auto-fold path. Throws on an
+ * invalid/unsafe range; callers decide whether to expose the error.
+ */
+function performFold(session, taxonomy, { dryRun = false } = {}) {
+  const chosen = selectFoldRange(session, taxonomy);
+  if (!chosen.ok) return { ok: true, compacted: false, ...chosen };
+  if (!chosen.compacted) return { ok: true, ...chosen };
+  if (dryRun) return { ok: true, dryRun: true, ...chosen };
+  const surfaceNodes = session.surface?.nodes || [];
+  const startIdx = surfaceNodes.indexOf(chosen.startSeq);
+  const endIdx = surfaceNodes.indexOf(chosen.endSeq);
+  if (startIdx < 0 || endIdx < startIdx) throw new Error('fold range no longer matches the current surface');
+  const shadowedSeqs = surfaceNodes.slice(startIdx, endIdx + 1);
+  let shadowedTokenCount = 0;
+  for (const seq of shadowedSeqs) {
+    const event = session.eventAt(seq);
+    if (!event) continue;
+    if (event.type === 'system/message') throw new Error('fold range contains a system message; refusing');
+    let message = event.data;
+    try { if (typeof session.deriveEventMessage === 'function') message = session.deriveEventMessage(event); } catch { /* fall back to raw data */ }
+    shadowedTokenCount += Math.ceil(JSON.stringify(message || '').length / 4);
+  }
+  const pointer = `【分区折叠】此前约 ${shadowedSeqs.length} 条消息记录已收起（原始记录仍保存在会话日志与记忆导出里，需要时可用 memory_tree 检索）。当前话题分区：${chosen.currentRegion}。`;
+  if (typeof session.append !== 'function') throw new Error('session append unavailable');
+  session.append('compaction/prune', {
+    shadowedRange: { start: chosen.startSeq, end: chosen.endSeq },
+    shadowedSeqs,
+    shadowedTokenCount,
+  });
+  const replacement = session.append('user/message', {
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text: pointer }],
+    source: { kind: 'brain-route', form: 'fold', sections: [{ name: 'brain-route', text: pointer }] },
+  }, {
+    surfaceOp: { op: 'replace', startSeq: chosen.startSeq, endSeq: chosen.endSeq },
+    sourceEventSeqs: shadowedSeqs,
+  });
+  return {
+    ok: true,
+    compacted: shadowedSeqs.length,
+    startSeq: chosen.startSeq,
+    endSeq: chosen.endSeq,
+    currentRegion: chosen.currentRegion,
+    shadowedTokenCount,
+    replacementSeq: replacement && typeof replacement.seq === 'number' ? replacement.seq : null,
+  };
 }
 
 /**
@@ -149,49 +228,7 @@ function createFoldTool() {
         if (!session) throw new Error('no active agent session');
         const workspace = session.header?.cwd || process.cwd();
         const taxonomy = loadWorkspaceTaxonomy(workspace);
-        const chosen = selectFoldRange(session, taxonomy);
-        if (!chosen.ok) return { ok: true, compacted: false, ...chosen };
-        if (!chosen.compacted) return { ok: true, ...chosen };
-        if (args && args.dry_run) return { ok: true, dryRun: true, ...chosen };
-        const surfaceNodes = session.surface?.nodes || [];
-        const startIdx = surfaceNodes.indexOf(chosen.startSeq);
-        const endIdx = surfaceNodes.indexOf(chosen.endSeq);
-        if (startIdx < 0 || endIdx < startIdx) throw new Error('fold range no longer matches the current surface');
-        const shadowedSeqs = surfaceNodes.slice(startIdx, endIdx + 1);
-        let shadowedTokenCount = 0;
-        for (const seq of shadowedSeqs) {
-          const event = session.eventAt(seq);
-          if (!event) continue;
-          if (event.type === 'system/message') throw new Error('fold range contains a system message; refusing');
-          let message = event.data;
-          try { if (typeof session.deriveEventMessage === 'function') message = session.deriveEventMessage(event); } catch { /* fall back to raw data */ }
-          shadowedTokenCount += Math.ceil(JSON.stringify(message || '').length / 4);
-        }
-        const pointer = `【分区折叠】此前约 ${shadowedSeqs.length} 条消息记录已收起（原始记录仍保存在会话日志与记忆导出里，需要时可用 memory_tree 检索）。当前话题分区：${chosen.currentRegion}。`;
-        if (typeof session.append !== 'function') throw new Error('session append unavailable');
-        session.append('compaction/prune', {
-          shadowedRange: { start: chosen.startSeq, end: chosen.endSeq },
-          shadowedSeqs,
-          shadowedTokenCount,
-        });
-        const replacement = session.append('user/message', {
-          id: randomUUID(),
-          role: 'user',
-          content: [{ type: 'text', text: pointer }],
-          source: { kind: 'brain-route', form: 'fold', sections: [{ name: 'brain-route', text: pointer }] },
-        }, {
-          surfaceOp: { op: 'replace', startSeq: chosen.startSeq, endSeq: chosen.endSeq },
-          sourceEventSeqs: shadowedSeqs,
-        });
-        return {
-          ok: true,
-          compacted: shadowedSeqs.length,
-          startSeq: chosen.startSeq,
-          endSeq: chosen.endSeq,
-          currentRegion: chosen.currentRegion,
-          shadowedTokenCount,
-          replacementSeq: replacement && typeof replacement.seq === 'number' ? replacement.seq : null,
-        };
+        return performFold(session, taxonomy, { dryRun: !!(args && args.dry_run) });
       } catch (error) {
         return { ok: false, error: String(error?.message || error) };
       }
@@ -208,6 +245,20 @@ function createFoldTool() {
 export function apply(ctx, config = {}) {
   const maxSnippets = Number.isFinite(Number(config.maxSnippets)) ? Math.max(1, Math.min(8, Number(config.maxSnippets))) : 4;
   const maxChars = Math.max(160, Number.isFinite(Number(config.maxChars)) ? Number(config.maxChars) : 900);
+  const ratioCfg = (value, fallback) => (Number.isFinite(Number(value)) ? Math.max(0.01, Math.min(0.99, Number(value))) : fallback);
+  const thresholds = {
+    low: ratioCfg(config.lowContextAt, 0.20),
+    warn: ratioCfg(config.warnContextAt, 0.55),
+    save: ratioCfg(config.saveContextAt, 0.60),
+    fold: ratioCfg(config.foldContextAt, 0.65),
+    autoCompactAt: ratioCfg(config.autoCompactAt, 0.70),
+  };
+  const memoryBriefEnabled = config.memoryBrief !== false;
+  const memoryBriefMaxChars = Math.max(320, Number.isFinite(Number(config.memoryBriefMaxChars)) ? Number(config.memoryBriefMaxChars) : 1500);
+  const autoFold = config.autoFold !== false;
+  const hotBiasEnabled = config.hotBias !== false;
+  let tokenMeter = null;
+  try { tokenMeter = typeof ctx.get === 'function' ? ctx.get('tokenMeter') : null; } catch { tokenMeter = null; }
 
   // 1) Merged memory_tree tool. Registration failure is non-fatal for routing.
   try {
@@ -226,6 +277,16 @@ export function apply(ctx, config = {}) {
     warn(ctx, `fold tool registration failed: ${error?.message || error}`);
   }
 
+  // 2b) brain_route_note: the model's own working notebook (file paths, URLs,
+  // conclusions). It shares storage with the automatic tool-call ledger.
+  try {
+    ctx.effect(() => ctx.tools.register(createNoteTool({
+      maxChars: memoryBriefMaxChars,
+    })));
+  } catch (error) {
+    warn(ctx, `note tool registration failed: ${error?.message || error}`);
+  }
+
   // 3) Successful compaction: old snapshots are off the surface. Clear seen and
   // arm a forced re-injection on the next real user message. Persist it.
   ctx.on('session/event', (session, event) => {
@@ -238,12 +299,49 @@ export function apply(ctx, config = {}) {
       const s = stateFor(sid, workspace);
       s.seen = [];
       s.handled = [];
+      s.memoryHandled = [];
       s.simpleSeen = [];
       s.pendingReinject = true;
+      try {
+        const card = loadCard(workspace, sid);
+        if (card) {
+          const notes = loadNotes(workspace);
+          const linked = notesForSession(notes, sid, 4);
+          card.wake = {
+            at: Date.now(),
+            region: card.currentRegion,
+            focus: card.focus || card.recentUser[card.recentUser.length - 1] || null,
+            recentUser: card.recentUser,
+            files: linked.filter((n) => n.kind === 'file' && n.path).map((n) => n.path).slice(0, 3),
+            urls: linked.filter((n) => n.kind === 'url' && n.url).map((n) => n.url).slice(0, 3),
+            pressure: readPressure(tokenMeter, session)?.ratio ?? null,
+          };
+          saveCard(workspace, card);
+        }
+      } catch { /* wake capture is best-effort */ }
       persistState(workspace, sid, s);
     } catch (error) {
       warn(ctx, `compaction handler: ${error?.message || error}`);
     }
+  });
+
+  // 3b) Observe successful tool calls: record file paths / web URLs in the
+  // notebook so a later turn can recall the exact place without a broad search.
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const decision = await next();
+    try {
+      const agent = exec?.agent;
+      if (!agent || agent?.session?.header?.origin === 'subagent') return decision;
+      const workspace = agent?.session?.header?.cwd || process.cwd();
+      const sid = agent?.session?.id || agent?.id || null;
+      const s = sid ? stateFor(sid, workspace) : null;
+      recordToolObservation(workspace, {
+        toolName: exec?.name, args: exec?.arguments,
+        resultValue: result?.value, isError: result?.isError === true,
+        sid, region: s?.currentRegion || null, now: Date.now(),
+      });
+    } catch { /* observation is best-effort */ }
+    return decision;
   });
 
   // 4) agent/pre-step: the main route -> rank -> inject pipeline. Every branch
@@ -291,6 +389,15 @@ export function apply(ctx, config = {}) {
         }
         const ctitle = choice.title || regionTitle(choice.id, taxonomy);
         classification = { ...classification, label: choice.id, title: ctitle, depth: 2, hits: ['user-choice'], ranked: [{ id: choice.id, title: ctitle, score: 1, coverage: 1, hits: ['user-choice'] }] };
+      }
+      // Mild recency prior: only ambiguous rankings are nudged toward regions
+      // used in the last few days. Explicit region names / strong keyword hits
+      // and manual clarify choices are never overridden.
+      if (!choice && hotBiasEnabled && classification.label !== 'lessons') {
+        try {
+          const hot = hotRegions(workspace, { now: Date.now() });
+          classification = applyHotBias(classification, hot, taxonomy, text);
+        } catch { /* hotness is an optional prior */ }
       }
       // Simple-task lane: a session already marked single_task skips the
       // heavy region router; deliver task summary + session pack + lookup hits.
@@ -350,6 +457,15 @@ export function apply(ctx, config = {}) {
       use.lastUsedAt = Date.now();
       if (route.how === 'user-choice') use.chosen = (Number(use.chosen) || 0) + 1;
       st.regionUse[route.region] = use;
+      try {
+        const nowRoute = Date.now();
+        recordUsage(workspace, route.region, nowRoute);
+        let cardSubtopic;
+        if (classification.label === route.region) cardSubtopic = classification.subtopic || null;
+        else if (route.how === 'sticky' || route.how === 'reinject' || route.how === 'stay') cardSubtopic = undefined;
+        else cardSubtopic = null;
+        setCardRegion(workspace, sid, route.region, cardSubtopic, nowRoute);
+      } catch { /* global usage/card is best-effort */ }
 
       const depth = classification.label === route.region ? classification.depth : 1;
       const chosen = {
@@ -394,4 +510,87 @@ export function apply(ctx, config = {}) {
       if (st && workspace && sid) persistState(workspace, sid, st);
     }
   });
+
+  // 5) agent/pre-step (inner memory layer): this listener is registered after
+  // the route listener, so it runs inside the route listener's next() and its
+  // brief is already present when the route layer inserts the region snapshot.
+  // The result is one extra user-role BR message before the real user message.
+  if (memoryBriefEnabled) {
+    ctx.on('agent/pre-step', async (payload, next) => {
+      const decision = await next();
+      if (decision.kind !== 'enter' || !Array.isArray(decision.messages) || payload.signal?.aborted) return decision;
+      let workspace = null, sid = null, st = null;
+      try {
+        const agent = payload.agent;
+        if (agent?.session?.header?.origin === 'subagent') return decision;
+        const records = userRecords(decision.messages);
+        if (!records.length) return decision;
+        workspace = agent?.session?.header?.cwd || process.cwd();
+        sid = agent?.session?.id || 'unknown';
+        st = stateFor(sid, workspace);
+        const sig = records.map((r) => r.id || r.text).join('|');
+        if (st.memoryHandled.includes(sig)) return decision;
+        const text = records.map((r) => r.text).join('\n');
+        if (shouldGate(text) && !st.pendingReinject) return decision;
+        const now = Date.now();
+        const taxonomy = loadWorkspaceTaxonomy(workspace);
+        const card = loadCard(workspace, sid);
+        const pressure = readPressure(tokenMeter, agent.session);
+        const wake = card?.wake && (st.pendingReinject || (pressure && pressure.ratio <= thresholds.low))
+          ? card.wake : null;
+
+        // Pre-empt DSH's automatic compaction: at the configured fold threshold,
+        // collapse history older than the current region run. If there is no
+        // older run, the saved wake card still carries the focus forward.
+        if (autoFold && pressure && pressure.ratio >= thresholds.fold) {
+          try {
+            const folded = performFold(agent.session, taxonomy);
+            if (folded?.ok && folded.compacted) {
+              trace(Boolean(config.debug), ctx, {
+                event: 'auto-fold', compacted: folded.compacted, currentRegion: folded.currentRegion,
+                shadowedTokenCount: folded.shadowedTokenCount,
+              });
+            }
+          } catch (error) {
+            warn(ctx, `auto-fold skipped: ${error?.message || error}`);
+          }
+        }
+
+        try { touchCard(workspace, sid, { text, at: now }); } catch { /* best-effort */ }
+        const episodes = loadEpisodes(workspace, { now, currentSid: sid, limit: 12 });
+        const hot = hotRegions(workspace, { now });
+        const allNotes = loadNotes(workspace);
+        const notes = selectRelevantNotes(allNotes, text, {
+          now, region: st.currentRegion || card?.currentRegion || null, limit: 3,
+        });
+        const lessons = deepLessons(loadLessons(workspace))
+          .map((l) => ({ ...l, strength: strengthAt(l, now) }))
+          .sort((a, b) => b.strength - a.strength)
+          .slice(0, 2)
+          .map((l) => l.text);
+        const rendered = renderMemoryBrief({
+          now, workspace, taxonomy, pressure, thresholds, episodes, hot, notes, lessons,
+          wake, maxChars: memoryBriefMaxChars, hotWindowDays: 7,
+        });
+        if (!rendered?.text) return decision;
+
+        st.memoryHandled.push(sig);
+        if (st.memoryHandled.length > HANDLED_LIMIT) st.memoryHandled.splice(0, st.memoryHandled.length - HANDLED_LIMIT);
+        if (wake && rendered.meta?.counts?.wake > 0 && card) {
+          try { card.wake = null; saveCard(workspace, card); } catch { /* best-effort */ }
+        }
+        const messages = [...decision.messages];
+        messages.splice(records[records.length - 1].index, 0, brainRouteMessage(rendered.text, 'memory-brief'));
+        trace(Boolean(config.debug), ctx, {
+          event: 'memory-brief', chars: rendered.text.length, ...rendered.meta,
+        });
+        return { ...decision, messages };
+      } catch (error) {
+        warn(ctx, `memory brief failed (${error?.message || error}); leaving the step untouched`);
+        return decision;
+      } finally {
+        if (st && workspace && sid) persistState(workspace, sid, st);
+      }
+    });
+  }
 }
