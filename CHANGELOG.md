@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1 — 2027-01-01 (decaying file weight, ranked like memory hotness)
+
+- **File weight with forgetting** (`lib/workspace-map.js`): each file keeps an `activity` day ledger (`YYYY-MM-DD` → count). Every file observation and every memory recall (brief / tree / hot / tool) adds one count; weight = `Σ_day log1p(count_day) × 0.5^(ageDays / halfLifeDays)`. Default half-life is **7 days**, the same shape as the global hot-region ledger, configurable with `workspaceMapHalfLifeDays`.
+- **Where it matters**: `filesForRegion()` ranks by weight (then recent), so the memory brief's `region files` section prefers frequently used files and lets unused ones sink; `workspace_map` region/topic/hot/search already return and use the weight; `0_工作区地图.md` shows `权重 N.NN` and sorts each region by weight. Files tied to a memory region gain weight when that region's memory shows them and decay when it is not used — memory and file weight move together.
+- **Migration**: pre-0.11.1 entries have no day ledger; the weight falls back to `lastSeen` + existing role/recall counts, and on the next observation/recall those old counts are carried into the day ledger once before new activity is added.
+- **Tests**: `test/workspace-map.test.mjs` now 9/9 (new weight/decay/recall/brief-order test). Full suite 68: router 32/32, fold 7/7, memory 11/11, workspace-map 9/9, memory-tree 9/9.
+- **Docs/config**: READMEs, AGENT_GUIDE, docs/workspace-map.md, package metadata; new config key `workspaceMapHalfLifeDays` (default 7).
+
 ## 0.11.0 — 2027-01-01 (workspace map: files tied to regions, hot memory and the memory tree)
 
 - **Workspace map store** (`lib/workspace-map.js`, `.brain-route/memory/workspace-map.json`): per-file path/name/dir/ext, size/mtime/exists, roles (produced / edited / used / deleted / moved / mentioned), region and subtopic attribution, session history, recall counters (brief / tree / hot / tool), explicit summary/tags, and keyword topic candidates. Only workspace-local files; internal `.brain-route/memory`, `node_modules`, `.pnpm-store`, `.git` and `__pycache__` observations are skipped; URLs stay in `notes.json`.

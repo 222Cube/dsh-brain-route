@@ -110,6 +110,15 @@ its user-message index.
   discard hand-written content outside these markers; the sync only replaces
   the block. Missing markers cause an appended section (before `## 附录` when
   present).
+- **File weight (v0.11.1)**: each entry keeps `activity` (`YYYY-MM-DD` → count).
+  Every file observation and every memory recall (brief / tree / hot / tool)
+  adds one; `fileWeight()` = `Σ_day log1p(count_day) × 0.5^(ageDays / halfLifeDays)`
+  with default half-life 7 days (`workspaceMapHalfLifeDays`). Region files in
+  the brief, workspace_map region/topic/hot/search, and the generated markdown
+  sort by weight (`weight` / `权重`). Unused memory → no new counts → the
+  bound files decay. Legacy entries without a day ledger fall back to their
+  lastSeen and role/recall counts, and carry those counts into `activity` on
+  the next touch.
 - **Limits**: no automatic historical backfill before v0.11.0; old notes can be
   seeded once via `seedWorkspaceMapFromNotes()` but only carry their last
   session id; moved/deleted files keep history with `exists: false`. The view
@@ -180,7 +189,7 @@ node <plugin-dir>\memory-tree\test\tree.test.mjs
 node <plugin-dir>\validate-taxonomy.mjs --workspace .   # optional report; never activates a candidate
 ```
 
-Expected: router 32/32, fold 7/7, memory 11/11, workspace-map 8/8, memory-tree 9/9. If `node --test` fails with
+Expected: router 32/32, fold 7/7, memory 11/11, workspace-map 9/9, memory-tree 9/9 (68 total). If `node --test` fails with
 `spawn EPERM` inside a confined Windows sandbox, run each file directly as above
 (the test runner cannot spawn child processes there); the direct commands still
 run all assertions in-process.

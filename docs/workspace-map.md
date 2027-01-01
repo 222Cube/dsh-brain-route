@@ -21,6 +21,8 @@ BR 的记忆分区能记住「聊过什么」，但原来不知道「这段记�
 - `topics`：记忆树主题**候选**（`candidate: true`，关键词匹配）
 - `sessions`：最近 24 个会话短记录（`sid`、`role`、`tool`、`at`、`region`、`subtopic`）
 - `recall`：被记忆召回次数（`brief` / `tree` / `hot` / `tool`）与最近一次时间
+- `activity`：按 UTC 日的使用计数（`YYYY-MM-DD` → 次数），用于算权重
+- `weight`：运行时算出的权重（不落盘），见下面「权重」
 - `summary`、`tags`、`noteId`：显式工作笔记的结论（自动观察不会覆盖）
 
 ## 什么时候记
@@ -54,6 +56,28 @@ BR 的记忆分区能记住「聊过什么」，但原来不知道「这段记�
 | `list` | 最近看到的文件 |
 
 工具返回的是精简单条：路径、角色、大小、mtime、摘要、主题候选、召回次数、会话数。
+现在每条还带 `weight`，`region` / `topic` / `hot` / `search` 都按权重排。
+
+## 权重：常用的高，不用的慢慢降（v0.11.1）
+
+和热点区账本同一个思路，带遗忘曲线：
+
+```text
+weight = Σ_day log1p(count_day) × 0.5 ^ (ageDays / halfLifeDays)
+```
+
+- `count_day`：这个文件在那一天被观察或被记忆召回的次数。文件工具成功一次、记一次；
+  记忆简报里真的露出一行、记一次；记忆树返回它、记一次；`workspace_map` 的
+  region/topic/hot 查询返回它、也记一次。
+- `halfLifeDays` 默认 **7 天**，与全局热点区一样；配置项 `workspaceMapHalfLifeDays` 可改。
+- 某段记忆不用了，它的文件就不会再被 `brief`/`tree` 带上，没有新增计数，旧计数按天衰减——
+  记忆和文件是绑在一起的。
+- 排序用到权重的地方：记忆简报的 `region files`（最多 4 个）、`workspace_map` 的
+  `region` / `topic` / `hot` / `search`、根目录自动台账（每条显示 `权重 N.NN`）。
+- `list` 是「最近看到的文件」，仍按 `lastSeen` 排，但返回里也带权重。
+- **迁移**：v0.11.1 之前的条目没有 `activity`，先用 `lastSeen` 和现有角色/召回次数兜底；
+  下次被使用时，把旧计数一次性带进 `activity` 的那一天，再加新的一笔。所以升级不会把老账清零。
+- 权重是本地、确定性计算，不调模型；改 `workspaceMapHalfLifeDays` 只影响之后显示和排序。
 
 ## 接入点
 
@@ -66,7 +90,8 @@ BR 的记忆分区能记住「聊过什么」，但原来不知道「这段记�
 - `lib/note-tool.js`：显式保存文件笔记时同步到地图。
 - `lib/memory-store.js`：导出 `collectFilePaths`，供地图复用同一套路径采集。
 
-配置：`workspaceMap: false` 可关掉整套（仍保留原 `notes.json` 笔记与旧功能）。
+配置：`workspaceMap: false` 可关掉整套（仍保留原 `notes.json` 笔记与旧功能）；
+`workspaceMapHalfLifeDays: 7` 调文件权重半衰期。
 
 ## 边界与已知限制
 

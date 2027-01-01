@@ -21,7 +21,8 @@
 // Every hook is fail-open: an internal error returns the original decision.
 // Config keys: maxChars, maxSnippets, debug, simpleLane, autoBootstrap, memoryTree,
 //   memoryBrief, memoryBriefMaxChars, lowContextAt, warnContextAt, saveContextAt,
-//   foldContextAt, autoCompactAt, autoFold, hotBias, workspaceMap, workspaceMapMd.
+//   foldContextAt, autoCompactAt, autoFold, hotBias, workspaceMap,
+//   workspaceMapHalfLifeDays.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -262,6 +263,8 @@ export function apply(ctx, config = {}) {
   const autoFold = config.autoFold !== false;
   const hotBiasEnabled = config.hotBias !== false;
   const workspaceMapEnabled = config.workspaceMap !== false;
+  const workspaceMapHalfLifeDays = Number.isFinite(Number(config.workspaceMapHalfLifeDays)) && Number(config.workspaceMapHalfLifeDays) > 0
+    ? Number(config.workspaceMapHalfLifeDays) : 7;
   let tokenMeter = null;
   try { tokenMeter = typeof ctx.get === 'function' ? ctx.get('tokenMeter') : null; } catch { tokenMeter = null; }
 
@@ -300,7 +303,7 @@ export function apply(ctx, config = {}) {
   // candidates, hot memory, search, stats).
   if (workspaceMapEnabled) {
     try {
-      ctx.effect(() => ctx.tools.register(createWorkspaceMapTool({})));
+      ctx.effect(() => ctx.tools.register(createWorkspaceMapTool({ halfLifeDays: workspaceMapHalfLifeDays })));
     } catch (error) {
       warn(ctx, `workspace map tool registration failed: ${error?.message || error}`);
     }
@@ -593,7 +596,7 @@ export function apply(ctx, config = {}) {
         });
         const briefRegion = st.currentRegion || card?.currentRegion || null;
         const regionFiles = workspaceMapEnabled && briefRegion
-          ? filesForRegion(workspace, briefRegion, { limit: 4 })
+          ? filesForRegion(workspace, briefRegion, { limit: 4, halfLifeDays: workspaceMapHalfLifeDays })
           : [];
         const lessons = deepLessons(loadLessons(workspace))
           .map((l) => ({ ...l, strength: strengthAt(l, now) }))

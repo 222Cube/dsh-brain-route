@@ -94,6 +94,13 @@
 - **已知限制**：升级前会话的文件使用不回填；主题候选是关键词猜测；移动后旧路径保留历史，但 `exists` 会变 false。
 - **测试**：新增 `test/workspace-map.test.mjs`（8/8）；全套 router 32/32、fold 7/7、memory 11/11、workspace-map 8/8、memory-tree 9/9（共 67 个）。
 
+### 10 · v0.11.1：会随时间衰减的文件权重
+
+- **带遗忘的权重**：每个文件多一本 `activity` 按日账本。文件工具成功观察一次、记忆召回一次（brief / tree / hot / tool）就记一次；权重 = `Σ_day log1p(count_day) × 0.5^(ageDays / halfLifeDays)`，默认半衰期 **7 天**（`workspaceMapHalfLifeDays`），和热点区账本同一个形状。
+- **记忆和文件一起走**：文件被使用、或它的记忆在简报里露脸时涨权重；那个区/记忆不用，就没有新增，权重自然衰减。记忆简报的 `region files`、`workspace_map` 的 region/topic/hot/search、根目录自动台账都按权重排序（台账和工具输出显示 `权重` / `weight`）。
+- **迁移**：v0.11.1 之前的条目没有按日账本，先用 `lastSeen` + 已有的角色/召回次数兜底；下次被碰到时把这些旧计数一次性带进按日账本，再加新的一笔。
+- **测试**：`test/workspace-map.test.mjs`（9/9）；全套 68 个（router 32/32、fold 7/7、memory 11/11、workspace-map 9/9、memory-tree 9/9）。
+
 ## 安装 & 用
 
 **Plugins → Add plugin** 选这个目录（或 `plugin_manager` 的 `install_bundle`）。
@@ -133,8 +140,8 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 
 可选 embedding（v0.7.0）：`node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` 用 `@huggingface/transformers`（optionalDependency）+ `Xenova/multilingual-e5-small`（384维、q8 ONNX、走 hf-mirror）。第一次 4 折按会话留出：**embedding 83.5% vs 词面 75.7%** 覆盖率（同折；embedding 输入截断过→不是严格对照；不是准确率）。写 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；**不启用**。没装可选包时，原来的词面路径照常工作。
 
-配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）、`memoryBrief`（默认 true）、`memoryBriefMaxChars`（默认 1500）、`lowContextAt`（默认 0.20）、`warnContextAt`（默认 0.55）、`saveContextAt`（默认 0.60）、`foldContextAt`（默认 0.65）、`autoCompactAt`（默认 0.70，仅显示参考）、`autoFold`（默认 true）、`hotBias`（默认 true）、`workspaceMap`（默认 true）。
-测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`test/memory.test.mjs`（11/11）、`test/workspace-map.test.mjs`（8/8）、`memory-tree/test/tree.test.mjs`（9/9）。
+配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）、`memoryBrief`（默认 true）、`memoryBriefMaxChars`（默认 1500）、`lowContextAt`（默认 0.20）、`warnContextAt`（默认 0.55）、`saveContextAt`（默认 0.60）、`foldContextAt`（默认 0.65）、`autoCompactAt`（默认 0.70，仅显示参考）、`autoFold`（默认 true）、`hotBias`（默认 true）、`workspaceMap`（默认 true）、`workspaceMapHalfLifeDays`（默认 7）。
+测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`test/memory.test.mjs`（11/11）、`test/workspace-map.test.mjs`（9/9）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 实话式的局限
 

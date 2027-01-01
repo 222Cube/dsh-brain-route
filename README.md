@@ -94,6 +94,13 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diag
 - **Limits**: no historical file-usage backfill for sessions before this release; topic candidates are keyword guesses; moved paths keep history with `exists: false`.
 - **Tests**: new `test/workspace-map.test.mjs` (8/8); full suite router 32/32, fold 7/7, memory 11/11, workspace-map 8/8, memory-tree 9/9 (67 total).
 
+### 10 · v0.11.1: decaying file weight
+
+- **Weight with forgetting**: each file now keeps an `activity` day ledger. Every successful file observation and every memory recall (brief / tree / hot / tool) adds one count; weight = `Σ_day log1p(count_day) × 0.5^(ageDays / halfLifeDays)`, default half-life **7 days** (`workspaceMapHalfLifeDays`), mirroring the hot-region ledger.
+- **Memory and files move together**: a file gains weight when it is used or when its memory shows it in the brief; when the region/memory is not used, no new counts arrive and the weight decays. Region-file ranking in the memory brief, `workspace_map` region/topic/hot/search, and the generated `0_工作区地图.md` all use the weight (the markdown and tool output show `weight` / `权重`).
+- **Migration**: entries created before v0.11.1 fall back to `lastSeen` + existing role/recall counts and carry those counts into the day ledger on their next touch.
+- **Tests**: `test/workspace-map.test.mjs` (9/9); full suite 68 (router 32/32, fold 7/7, memory 11/11, workspace-map 9/9, memory-tree 9/9).
+
 ## Install and run
 
 Install this directory as a DSH bundle (Plugins → Add plugin, or plugin_manager
@@ -132,8 +139,8 @@ Agents: see [AGENT_GUIDE.md](AGENT_GUIDE.md) (English). LLM naming: `node name-t
 
 Optional embedding (v0.7.0): `node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` uses `@huggingface/transformers` (optionalDependency) + `Xenova/multilingual-e5-small` (384-dim, q8 ONNX, loaded from hf-mirror). First 4-fold by-session holdout: **embedding 83.5% vs lexical 75.7%** coverage (same folds; embedding input truncated → not a strict controlled comparison; not accuracy). Outputs `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`; **never active**. Without the optional package the lexical pipeline works unchanged.
 
-Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true), `memoryBrief` (true), `memoryBriefMaxChars` (1500), `lowContextAt` (0.20), `warnContextAt` (0.55), `saveContextAt` (0.60), `foldContextAt` (0.65), `autoCompactAt` (0.70, display/reference), `autoFold` (true), `hotBias` (true), `workspaceMap` (true).
-Tests: `test/router.test.mjs` (32/32), `test/fold.test.mjs` (7/7), `test/memory.test.mjs` (11/11), `test/workspace-map.test.mjs` (8/8), `memory-tree/test/tree.test.mjs` (9/9).
+Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true), `memoryBrief` (true), `memoryBriefMaxChars` (1500), `lowContextAt` (0.20), `warnContextAt` (0.55), `saveContextAt` (0.60), `foldContextAt` (0.65), `autoCompactAt` (0.70, display/reference), `autoFold` (true), `hotBias` (true), `workspaceMap` (true), `workspaceMapHalfLifeDays` (7).
+Tests: `test/router.test.mjs` (32/32), `test/fold.test.mjs` (7/7), `test/memory.test.mjs` (11/11), `test/workspace-map.test.mjs` (9/9), `memory-tree/test/tree.test.mjs` (9/9).
 
 ## Honest limits
 

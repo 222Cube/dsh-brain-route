@@ -11,7 +11,7 @@ import {
 import {
   recordWorkspaceFile, observeWorkspaceTool, loadWorkspaceMap, filesForRegion,
   markFilesRecalled, enrichMemoryTreeResult, syncWorkspaceMapMarkdown,
-  seedWorkspaceMapFromNotes, hotRegionFiles, MAP_START, MAP_END,
+  seedWorkspaceMapFromNotes, hotRegionFiles, fileWeight, MAP_START, MAP_END,
 } from '../lib/workspace-map.js';
 import { buildIndex } from '../build-index.mjs';
 
@@ -293,4 +293,39 @@ test('workspace map can be disabled without breaking notes or routing', async ()
   assert.equal(fs.existsSync(path.join(ws, '.brain-route', 'memory', 'workspace-map.json')), false);
   assert.equal(fs.existsSync(path.join(ws, '0_工作区地图.md')), false);
   assert.equal(loadNotes(ws).length, 1, 'working notebook still records files');
+});
+
+test('file weight rises with use, decays when unused, and orders the brief by weight', () => {
+  const ws = tmpWs();
+  for (const f of ['old.js', 'fresh.js', 'often.js']) writeFile(ws, f, f);
+  const now = Date.now();
+  recordWorkspaceFile(ws, { path: 'old.js', role: 'used', region: 'work', at: now - 10 * DAY });
+  recordWorkspaceFile(ws, { path: 'fresh.js', role: 'used', region: 'work', at: now });
+  for (let i = 0; i < 4; i += 1) {
+    recordWorkspaceFile(ws, { path: 'often.js', role: 'used', region: 'work', at: now - i * 1000 });
+  }
+  const files = filesForRegion(ws, 'work', { limit: 10, now });
+  const order = files.map((f) => f.path);
+  assert.deepEqual(order, ['often.js', 'fresh.js', 'old.js']);
+  const map = loadWorkspaceMap(ws);
+  assert.ok(fileWeight(map.files['often.js'], { now }) > fileWeight(map.files['fresh.js'], { now }));
+  assert.ok(fileWeight(map.files['fresh.js'], { now }) > fileWeight(map.files['old.js'], { now }));
+
+  const freshNow = fileWeight(map.files['fresh.js'], { now });
+  const freshLater = fileWeight(map.files['fresh.js'], { now: now + 7 * DAY });
+  assert.ok(freshLater < freshNow);
+  assert.ok(Math.abs(freshLater / freshNow - 0.5) < 0.01, '7-day default half-life halves the weight');
+
+  const beforeRecall = fileWeight(loadWorkspaceMap(ws).files['fresh.js'], { now });
+  markFilesRecalled(ws, ['fresh.js'], { kind: 'brief', at: now });
+  const afterRecall = fileWeight(loadWorkspaceMap(ws).files['fresh.js'], { now });
+  assert.ok(afterRecall > beforeRecall, 'memory recall adds file-use weight');
+
+  const brief = renderMemoryBrief({
+    now, workspace: ws, taxonomy: { regions: [{ id: 'work', title: '工程区' }] },
+    maxChars: 2000, pressure: null, region: 'work',
+    regionFiles: filesForRegion(ws, 'work', { limit: 4, now }),
+  });
+  assert.ok(brief.text.indexOf('often.js') < brief.text.indexOf('fresh.js'));
+  assert.ok(brief.text.indexOf('fresh.js') < brief.text.indexOf('old.js'));
 });
