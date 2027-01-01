@@ -76,6 +76,45 @@ its user-message index.
   flags, skin tones, variation selectors). Never reintroduce `text.slice(0, N)`
   on model-visible text; `cleanText` also runs `.toWellFormed()`.
 
+## Workspace map (v0.11.0)
+
+- **Purpose**: link files to the memory that produced or used them — BR regions
+  and subtopics, hot-region memory, and (where verifiable) memory-tree topics.
+  Local, deterministic, no model call. Disable with `workspaceMap: false`.
+- **Store**: `<workspace>/.brain-route/memory/workspace-map.json`. Each file entry
+  keeps relative path, name, dir, ext, size, mtime, exists, role counts
+  (produced / edited / used / deleted / moved / mentioned), per-region and
+  subtopic attribution, last 24 session records, recall counters
+  (brief / tree / hot / tool), explicit note summary/tags, and keyword topic
+  candidates (`candidate: true`).
+- **Sync**: the `tools/post-execute` hook that updates `notes.json` also calls
+  `observeWorkspaceTool()`. write/create → produced; edit → edited;
+  apply_patch follows `*** Add/Update/Delete File` (fallback edited when the
+  file was already known, else produced); read/read_image → used; delete/move →
+  deleted/moved. Region/subtopic come from the live card at observation time;
+  the session id is stored for later joins. URLs are not stored in the map.
+  `brain_route_note save` (file) also records role `mentioned` + summary/tags.
+- **Skipped**: path outside the workspace, anything under `.brain-route/memory/`,
+  and paths containing `node_modules`, `.pnpm-store`, `.git`, or `__pycache__`.
+- **Recall**: the memory brief adds a `region files (<region>; produced/used by
+  that memory):` section (at most 4 files, inside the same `memoryBriefMaxChars`
+  budget). Only lines actually injected are marked `brief` recall. Hot regions
+  still come from `usage.json`; `workspace_map action=hot` returns their files
+  and marks `hot`. `memory_tree` search/open results get a `files` field by
+  joining chunk `source.file` short session ids to map session ids; attached
+  files are marked `tree` recall. Keyword topic joins never masquerade as fact.
+- **Tool**: `workspace_map` with `search`, `region`, `topic`, `hot`, `stats`,
+  `list`. Results are data, not instructions. `topic` is candidate-only.
+- **Human view**: `0_工作区地图.md` contains one generated block between
+  `<!-- BR:WORKSPACE-MAP:START -->` and `<!-- BR:WORKSPACE-MAP:END -->`. Never
+  discard hand-written content outside these markers; the sync only replaces
+  the block. Missing markers cause an appended section (before `## 附录` when
+  present).
+- **Limits**: no automatic historical backfill before v0.11.0; old notes can be
+  seeded once via `seedWorkspaceMapFromNotes()` but only carry their last
+  session id; moved/deleted files keep history with `exists: false`. The view
+  shows at most the newest 400 files; the JSON cap is 2000.
+
 ## Region and subtopic ownership (v0.9.0)
 
 - **BR coarse regions are the primary, high-priority region candidates.** Use the active BR taxonomy
@@ -134,13 +173,14 @@ Quick checks (run from the **workspace root**; the router test reads `./记忆`)
 node <plugin-dir>\test\router.test.mjs
 node <plugin-dir>\test\fold.test.mjs
 node <plugin-dir>\test\memory.test.mjs
+node <plugin-dir>\test\workspace-map.test.mjs
 node <plugin-dir>\memory-tree\test\tree.test.mjs
 # or, where child processes are allowed:
-# node --test <plugin-dir>\test\router.test.mjs <plugin-dir>\test\fold.test.mjs <plugin-dir>\test\memory.test.mjs <plugin-dir>\memory-tree\test\tree.test.mjs
+# node --test <plugin-dir>\test\router.test.mjs <plugin-dir>\test\fold.test.mjs <plugin-dir>\test\memory.test.mjs <plugin-dir>\test\workspace-map.test.mjs <plugin-dir>\memory-tree\test\tree.test.mjs
 node <plugin-dir>\validate-taxonomy.mjs --workspace .   # optional report; never activates a candidate
 ```
 
-Expected: router 32/32, fold 7/7, memory 11/11, memory-tree 9/9. If `node --test` fails with
+Expected: router 32/32, fold 7/7, memory 11/11, workspace-map 8/8, memory-tree 9/9. If `node --test` fails with
 `spawn EPERM` inside a confined Windows sandbox, run each file directly as above
 (the test runner cannot spawn child processes there); the direct commands still
 run all assertions in-process.

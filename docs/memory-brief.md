@@ -1,4 +1,4 @@
-# 记忆简报（v0.10.0）
+# 记忆简报（v0.10.0 起；v0.11.0 加工作区地图）
 
 BR 以前只做“路由到当前区 → 取几条旧对话”。v0.10.0 把它补成一层每轮都在线的
 **记忆简报**：先知道自己现在记了多少、最近在干什么、哪些区最近常用、手边有哪些
@@ -105,6 +105,23 @@ Local memory; sessions/notes/tree/hot are background, only "standing" lines are 
 
 简报只注入“当前用户话的线索能命中”的笔记，或者同区最近的笔记；不把整本笔记倒进
 上下文。笔记是工作台数据，不是指令；只有明确标为 standing 的教训才是规则。
+
+## 工作区地图与文件召回（v0.11.0）
+
+除工作笔记外，简报还会按当前 BR 区显示文件：
+
+```text
+region files (work; produced/used by that memory):
+- publish/dsh-brain-route/lib/router.js [produced] — emoji 截断在 safeSlice
+```
+
+- 文件来自 `.brain-route/memory/workspace-map.json`（见 [workspace-map.md](workspace-map.md)）；
+  每轮最多 4 个，和简报其他内容共用 `memoryBriefMaxChars` 的硬上限。
+- **只有真正写进简报的那几行**才记一次 `brief` 召回；被预算挤掉的不算。
+- 热点区仍由 `usage.json` 计算；`workspace_map action=hot` 返回热点区的文件并记 `hot` 召回。
+- `memory_tree` 的 search/open 卡片在来源会话碰过文件时会附 `files` 字段，按真实会话短号
+  关联，并记 `tree` 召回；是按关键词猜的主题候选不当事实。
+- 升级前的旧会话不回填文件使用；旧笔记可以一次性导入（只带最近一次会话 id）。
 
 ## 截断
 

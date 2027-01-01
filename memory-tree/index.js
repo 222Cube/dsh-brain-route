@@ -8,6 +8,7 @@
 // Config: { autoRefresh: true, debug: false }; workspace comes from exec/session cwd.
 
 import { loadOrBuildTree, searchTree, openNode, resolveWorkspace } from './lib/tree.js';
+import { enrichMemoryTreeResult } from '../lib/workspace-map.js';
 
 export const inject = ['tools'];
 
@@ -85,6 +86,9 @@ export function apply(ctx, config = {}) {
         throw new Error('memory_tree: action must be search or open');
       }
       if (config.debug) result = { ...result, workspace, treePath: loaded.path, rebuilt: loaded.built };
+      if (config.workspaceMap !== false) {
+        try { result = enrichMemoryTreeResult(workspace, tree, result, { now: Date.now() }); } catch { /* map is optional */ }
+      }
       return result;
     },
   };

@@ -1,7 +1,7 @@
 {
   "name": "dsh-brain-route",
-  "version": "0.10.0",
-  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) plus a merged memory_tree tool. Adds the v0.10 every-turn memory brief (recent sessions with age-based forgetting tiers, global hot-region ledger, BR taxonomy tree, real tokenMeter context pressure, compaction wake cards and pre-compaction auto-fold), a working notebook tool and automatic file/URL ledger, and grapheme-safe emoji clipping. Also includes routing, simple-task lane, auto-bootstrap, lessons, region health, nightly report, optional embeddings, incremental rebuilds and region-aware folding; memory-tree topics remain optional; MITNC-1.1, v0.10.0.",
+  "version": "0.11.0",
+  "description": "DSH bundle: Context preprocessing (超级无敌杂交版) plus a merged memory_tree tool and a workspace map. v0.11 adds the workspace map: files produced or used by each BR region/subtopic and by memory-tree memories (via real session ids) are recorded with path, size, mtime, session and recall counts; the memory brief surfaces region files, hot memory and memory_tree return linked files, and a workspace_map tool can search them. Also includes the v0.10 every-turn memory brief, working notebook, hot-region ledger, compaction wake/auto-fold, grapheme-safe emoji clipping, routing, simple-task lane, auto-bootstrap, lessons, region health, nightly report, optional embeddings, incremental rebuilds and region-aware folding; memory-tree topics remain optional; MITNC-1.1, v0.11.0.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "exports": {
@@ -22,6 +22,8 @@
     "lib/memory-store.js",
     "lib/memory-brief.js",
     "lib/note-tool.js",
+    "lib/workspace-map.js",
+    "lib/workspace-map-tool.js",
     "taxonomy.json",
     "build-index.mjs",
     "classify-sessions.mjs",

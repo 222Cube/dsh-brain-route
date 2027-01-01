@@ -7,19 +7,21 @@
 //   - memory_tree tool............ memory-tree/index.js (merged, optional data)
 //   - brain_route_fold tool....... this file + lib/fold.js
 //   - brain_route_note tool....... lib/note-tool.js + lib/memory-store.js
+//   - workspace_map tool.......... lib/workspace-map-tool.js + lib/workspace-map.js
 //   - agent/pre-step (route)...... route, optional clarify, simple lane, inject snapshot
 //   - agent/pre-step (memory)..... every-turn memory brief: pressure gauge,
 //                                   recent sessions, tree/hot regions, notes,
 //                                   compaction wake, auto-fold before DSH's limit
 //   - tools/post-execute.......... fold successful file reads/writes + web URLs
-//                                   into the working notebook (no model call)
+//                                   into the working notebook and workspace map
+//                                   (no model call)
 //   - session/event............... compaction/end -> clear seen + wake card +
 //                                   arm one re-injection
 //   - state....................... <workspace>/.brain-route/sessions/<sid>.json (best effort)
 // Every hook is fail-open: an internal error returns the original decision.
 // Config keys: maxChars, maxSnippets, debug, simpleLane, autoBootstrap, memoryTree,
 //   memoryBrief, memoryBriefMaxChars, lowContextAt, warnContextAt, saveContextAt,
-//   foldContextAt, autoCompactAt, autoFold, hotBias.
+//   foldContextAt, autoCompactAt, autoFold, hotBias, workspaceMap, workspaceMapMd.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,6 +42,8 @@ import {
 } from './lib/memory-store.js';
 import { renderMemoryBrief, applyHotBias } from './lib/memory-brief.js';
 import { createNoteTool } from './lib/note-tool.js';
+import { createWorkspaceMapTool } from './lib/workspace-map-tool.js';
+import { observeWorkspaceTool, filesForRegion, markFilesRecalled } from './lib/workspace-map.js';
 
 export const name = 'brain-route';
 export const inject = ['tools'];
@@ -257,12 +261,16 @@ export function apply(ctx, config = {}) {
   const memoryBriefMaxChars = Math.max(320, Number.isFinite(Number(config.memoryBriefMaxChars)) ? Number(config.memoryBriefMaxChars) : 1500);
   const autoFold = config.autoFold !== false;
   const hotBiasEnabled = config.hotBias !== false;
+  const workspaceMapEnabled = config.workspaceMap !== false;
   let tokenMeter = null;
   try { tokenMeter = typeof ctx.get === 'function' ? ctx.get('tokenMeter') : null; } catch { tokenMeter = null; }
 
   // 1) Merged memory_tree tool. Registration failure is non-fatal for routing.
   try {
-    applyMemoryTree(ctx, config.memoryTree && typeof config.memoryTree === 'object' ? config.memoryTree : {});
+    applyMemoryTree(ctx, {
+      ...(config.memoryTree && typeof config.memoryTree === 'object' ? config.memoryTree : {}),
+      workspaceMap: workspaceMapEnabled && config.memoryTree?.workspaceMap !== false,
+    });
   } catch (error) {
     warn(ctx, `memory-tree registration failed: ${error?.message || error}`);
   }
@@ -282,9 +290,20 @@ export function apply(ctx, config = {}) {
   try {
     ctx.effect(() => ctx.tools.register(createNoteTool({
       maxChars: memoryBriefMaxChars,
+      workspaceMap: workspaceMapEnabled,
     })));
   } catch (error) {
     warn(ctx, `note tool registration failed: ${error?.message || error}`);
+  }
+
+  // 2c) workspace_map: query the file<->memory ledger (regions, tree topic
+  // candidates, hot memory, search, stats).
+  if (workspaceMapEnabled) {
+    try {
+      ctx.effect(() => ctx.tools.register(createWorkspaceMapTool({})));
+    } catch (error) {
+      warn(ctx, `workspace map tool registration failed: ${error?.message || error}`);
+    }
   }
 
   // 3) Successful compaction: old snapshots are off the surface. Clear seen and
@@ -340,6 +359,15 @@ export function apply(ctx, config = {}) {
         resultValue: result?.value, isError: result?.isError === true,
         sid, region: s?.currentRegion || null, now: Date.now(),
       });
+      if (workspaceMapEnabled) {
+        observeWorkspaceTool(workspace, {
+          toolName: exec?.name, args: exec?.arguments,
+          resultValue: result?.value, isError: result?.isError === true,
+          sid, region: s?.currentRegion || null,
+          subtopic: (sid && loadCard(workspace, sid)?.currentSubtopic) || null,
+          now: Date.now(),
+        });
+      }
     } catch { /* observation is best-effort */ }
     return decision;
   });
@@ -563,6 +591,10 @@ export function apply(ctx, config = {}) {
         const notes = selectRelevantNotes(allNotes, text, {
           now, region: st.currentRegion || card?.currentRegion || null, limit: 3,
         });
+        const briefRegion = st.currentRegion || card?.currentRegion || null;
+        const regionFiles = workspaceMapEnabled && briefRegion
+          ? filesForRegion(workspace, briefRegion, { limit: 4 })
+          : [];
         const lessons = deepLessons(loadLessons(workspace))
           .map((l) => ({ ...l, strength: strengthAt(l, now) }))
           .sort((a, b) => b.strength - a.strength)
@@ -570,12 +602,18 @@ export function apply(ctx, config = {}) {
           .map((l) => l.text);
         const rendered = renderMemoryBrief({
           now, workspace, taxonomy, pressure, thresholds, episodes, hot, notes, lessons,
-          wake, maxChars: memoryBriefMaxChars, hotWindowDays: 7,
+          wake, regionFiles, region: briefRegion,
+          maxChars: memoryBriefMaxChars, hotWindowDays: 7,
         });
         if (!rendered?.text) return decision;
 
         st.memoryHandled.push(sig);
         if (st.memoryHandled.length > HANDLED_LIMIT) st.memoryHandled.splice(0, st.memoryHandled.length - HANDLED_LIMIT);
+        if (rendered.meta?.shownRegionFiles?.length) {
+          try {
+            markFilesRecalled(workspace, rendered.meta.shownRegionFiles, { kind: 'brief', at: now });
+          } catch { /* recall marking is best-effort */ }
+        }
         if (wake && rendered.meta?.counts?.wake > 0 && card) {
           try { card.wake = null; saveCard(workspace, card); } catch { /* best-effort */ }
         }

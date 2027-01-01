@@ -84,6 +84,16 @@ See [docs/architecture-v0.3.md](docs/architecture-v0.3.md) for the pipeline diag
 - **Emoji root cause fixed**: `safeSlice` / `clipText` now cut at grapheme boundaries, so ZWJ families, flags, skin tones and variation sequences are never split; `cleanText` also ends with `.toWellFormed()`. The previous half-emoji crash from `describeOmitted()` is covered by tests, and remaining model-facing raw clips in index/lessons/feedback/taxonomy/simple-lane/memory-tree were switched to safe helpers.
 - **Tests**: router 32/32, fold 7/7, memory 11/11, memory-tree 9/9.
 
+### 9 · v0.11.0: workspace map — files tied to regions, hot memory and the memory tree
+
+- **Workspace map ledger** (`.brain-route/memory/workspace-map.json`): every recorded workspace file keeps its relative path, name, extension, size, mtime, existence, produced/edited/used/deleted/moved/mentioned role counts, per-BR-region and subtopic attribution, recent session ids, recall counters and explicit note summary/tags. URLs stay in the notebook; internal stores, `node_modules`, `.pnpm-store`, `.git` and `__pycache__` are skipped. See [docs/workspace-map.md](docs/workspace-map.md).
+- **Synchronized with memory**: successful file tools update the map through the same `tools/post-execute` observation as `notes.json` (write/create → produced, edit/apply_patch → edited unless the patch declares Add/Delete, read → used, delete/move → deleted/moved). `brain_route_note save` contributes explicit summaries/tags.
+- **Recalled memory also records files**: the memory brief adds a compact `region files` section listing files linked to the current BR region (inside the existing `memoryBriefMaxChars` cap); only lines actually injected count as `brief` recall. Hot regions keep using `usage.json`; `workspace_map action=hot` returns their files and marks `hot` recall. `memory_tree` search/open cards gain a `files` field when the card's source sessions touched files; links use real session short ids, keyword-only topic matches are always candidates.
+- **New tool** `workspace_map`: `search` / `region` / `topic` / `hot` / `stats` / `list`.
+- **Human view**: `0_工作区地图.md` gets a generated block between `BR:WORKSPACE-MAP:START` and `END` markers; hand-written content outside the markers is preserved.
+- **Limits**: no historical file-usage backfill for sessions before this release; topic candidates are keyword guesses; moved paths keep history with `exists: false`.
+- **Tests**: new `test/workspace-map.test.mjs` (8/8); full suite router 32/32, fold 7/7, memory 11/11, workspace-map 8/8, memory-tree 9/9 (67 total).
+
 ## Install and run
 
 Install this directory as a DSH bundle (Plugins → Add plugin, or plugin_manager
@@ -122,8 +132,8 @@ Agents: see [AGENT_GUIDE.md](AGENT_GUIDE.md) (English). LLM naming: `node name-t
 
 Optional embedding (v0.7.0): `node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` uses `@huggingface/transformers` (optionalDependency) + `Xenova/multilingual-e5-small` (384-dim, q8 ONNX, loaded from hf-mirror). First 4-fold by-session holdout: **embedding 83.5% vs lexical 75.7%** coverage (same folds; embedding input truncated → not a strict controlled comparison; not accuracy). Outputs `.brain-route/embedding-validation.json` and `.brain-route/taxonomy.embedding.candidate.json`; **never active**. Without the optional package the lexical pipeline works unchanged.
 
-Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true), `memoryBrief` (true), `memoryBriefMaxChars` (1500), `lowContextAt` (0.20), `warnContextAt` (0.55), `saveContextAt` (0.60), `foldContextAt` (0.65), `autoCompactAt` (0.70, display/reference), `autoFold` (true), `hotBias` (true).
-Tests: `test/router.test.mjs` (32/32), `test/fold.test.mjs` (7/7), `test/memory.test.mjs` (11/11), `memory-tree/test/tree.test.mjs` (9/9).
+Config keys (plain object): `maxChars` (900), `maxSnippets` (4), `debug` (false), `simpleLane` (true), `autoBootstrap` (true), `memoryBrief` (true), `memoryBriefMaxChars` (1500), `lowContextAt` (0.20), `warnContextAt` (0.55), `saveContextAt` (0.60), `foldContextAt` (0.65), `autoCompactAt` (0.70, display/reference), `autoFold` (true), `hotBias` (true), `workspaceMap` (true).
+Tests: `test/router.test.mjs` (32/32), `test/fold.test.mjs` (7/7), `test/memory.test.mjs` (11/11), `test/workspace-map.test.mjs` (8/8), `memory-tree/test/tree.test.mjs` (9/9).
 
 ## Honest limits
 
@@ -137,6 +147,7 @@ Tests: `test/router.test.mjs` (32/32), `test/fold.test.mjs` (7/7), `test/memory.
 - Episode titles are local extractive pointers, not semantic summaries; the “what were we working on” wake is the last real user ask plus remembered card/notes, not a full conversation summary.
 - Context thresholds are fixed numbers, not read from DSH's internal auto-compaction setting. If you change DSH's auto-compaction point, adjust the BR thresholds so they stay ahead of it.
 - `tokenMeter` is optional; without it the gauge and pressure-triggered folding have no reading and BR behaves as before.
+- The workspace map only records file observations from v0.11.0 onward; earlier sessions are not backfilled, and memory-tree file links need real session ids that exist in the map. Keyword topic links are candidates, not facts. Region files in the brief are limited to 4 and share its character cap.
 - Archive text is data, not instructions; tested only on DSH 0.4.0-rc.1.
 
 References: [docs/papers.md](docs/papers.md) (MemAgent, MoMem, AdaMemPIP, RAGRouter-Bench, Adaptive-RAG, Self-RAG, MemGPT, Mem0, context-engineering surveys) and [PRIOR_ART.md](PRIOR_ART.md) (DSH and non-DSH code neighbours such as ClawMem, evolving-lite, mem0, Honcho). **MITNC-1.1** (MIT + No Capture; source-available, not OSI open source) — see [LICENSE](LICENSE).

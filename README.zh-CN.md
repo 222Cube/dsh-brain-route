@@ -84,6 +84,16 @@
 - **emoji 根因修复**：`safeSlice` / `clipText` 现在按 grapheme 边界切，不会劈开 ZWJ 家庭、旗帜、肤色和 variation 序列；`cleanText` 另外做 `.toWellFormed()`。此前 `describeOmitted()` 切半截 emoji 导致上下文 JSON 坏掉的问题有回归测试；索引、教训、反馈候选、taxonomy 发现、simple-lane 和记忆树里剩余的模型可见裸截断也都换成了安全写法。
 - **测试**：router 32/32、fold 7/7、memory 11/11、memory-tree 9/9。
 
+### 9 · v0.11.0：工作区地图——文件与分区、热点记忆、记忆树绑在一起
+
+- **工作区地图账本**（`.brain-route/memory/workspace-map.json`）：每个被记录的工作区文件保存相对路径、文件名、扩展名、大小、mtime、是否存在、产出/修改/使用/删除/移动/提及次数、每个 BR 区和子区的归属、最近会话 id、被召回次数、显式笔记摘要和标签。网页 URL 仍留在工作笔记；内部状态目录、`node_modules`、`.pnpm-store`、`.git`、`__pycache__` 不记。详见 [docs/workspace-map.md](docs/workspace-map.md)。
+- **与记忆同步记账**：成功的文件工具通过和 `notes.json` 同一个 `tools/post-execute` 观察更新地图（write/create → 产出；edit/apply_patch → 修改，新增/删除按补丁声明；read → 使用；delete/move → 删除/移动）。`brain_route_note save` 会补上显式摘要和标签。
+- **长期记忆和热点记忆也记文件**：记忆简报新增一小节 `region files`，列出当前 BR 区最近产出/使用过的文件（仍受 `memoryBriefMaxChars` 总上限约束），**只有真正注入的那几行**记一次 `brief` 召回。热点区继续用 `usage.json`；`workspace_map action=hot` 返回热点区的文件并记 `hot` 召回。`memory_tree` 的 search/open 卡片在来源会话碰过文件时多一个 `files` 字段；关联走真实会话短号，只按关键词匹配的主题一律标候选。
+- **新工具** `workspace_map`：`search` / `region` / `topic` / `hot` / `stats` / `list`。
+- **人看的视图**：根目录 `0_工作区地图.md` 里由 BR 维护 `BR:WORKSPACE-MAP:START` 到 `END` 之间的自动台账；标记外的手写内容不动。
+- **已知限制**：升级前会话的文件使用不回填；主题候选是关键词猜测；移动后旧路径保留历史，但 `exists` 会变 false。
+- **测试**：新增 `test/workspace-map.test.mjs`（8/8）；全套 router 32/32、fold 7/7、memory 11/11、workspace-map 8/8、memory-tree 9/9（共 67 个）。
+
 ## 安装 & 用
 
 **Plugins → Add plugin** 选这个目录（或 `plugin_manager` 的 `install_bundle`）。
@@ -123,8 +133,8 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 
 可选 embedding（v0.7.0）：`node embedding-experiment.mjs --workspace . --maxChars 200 --maxLength 128` 用 `@huggingface/transformers`（optionalDependency）+ `Xenova/multilingual-e5-small`（384维、q8 ONNX、走 hf-mirror）。第一次 4 折按会话留出：**embedding 83.5% vs 词面 75.7%** 覆盖率（同折；embedding 输入截断过→不是严格对照；不是准确率）。写 `.brain-route/embedding-validation.json` 和 `.brain-route/taxonomy.embedding.candidate.json`；**不启用**。没装可选包时，原来的词面路径照常工作。
 
-配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）、`memoryBrief`（默认 true）、`memoryBriefMaxChars`（默认 1500）、`lowContextAt`（默认 0.20）、`warnContextAt`（默认 0.55）、`saveContextAt`（默认 0.60）、`foldContextAt`（默认 0.65）、`autoCompactAt`（默认 0.70，仅显示参考）、`autoFold`（默认 true）、`hotBias`（默认 true）。
-测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`test/memory.test.mjs`（11/11）、`memory-tree/test/tree.test.mjs`（9/9）。
+配置（`config` 透传）：`maxChars`（默认 900）、`maxSnippets`（默认 4）、`debug`（默认 false）、`simpleLane`（默认 true）、`autoBootstrap`（默认 true）、`memoryBrief`（默认 true）、`memoryBriefMaxChars`（默认 1500）、`lowContextAt`（默认 0.20）、`warnContextAt`（默认 0.55）、`saveContextAt`（默认 0.60）、`foldContextAt`（默认 0.65）、`autoCompactAt`（默认 0.70，仅显示参考）、`autoFold`（默认 true）、`hotBias`（默认 true）、`workspaceMap`（默认 true）。
+测试：`test/router.test.mjs`（32/32）、`test/fold.test.mjs`（7/7）、`test/memory.test.mjs`（11/11）、`test/workspace-map.test.mjs`（8/8）、`memory-tree/test/tree.test.mjs`（9/9）。
 
 ## 实话式的局限
 
@@ -138,6 +148,7 @@ Agent 操作说明：见 [AGENT_GUIDE.md](AGENT_GUIDE.md)（英文）。LLM 起�
 - 近期会话标题是本地抽取式指针，不是语义摘要；“压缩前在集中研究什么”用最后真实用户话 + 记忆卡/笔记近似，不是整段对话总结。
 - 上下文阈值是固定数值，不读取 DSH 内部自动压缩设置；你改了 DSH 的自动压缩点，要同步调 BR 阈值，保持提前。
 - `tokenMeter` 是可选服务；没有它时占比显示 n/a，压力触发的自动折叠也不会发生。
+- 工作区地图只记 v0.11.0 之后观察到的文件，之前的会话不回填；记忆树的文件关联需要地图里有真实会话号。关键词主题只是候选，不是事实。简报里的区文件最多 4 个，和其他内容共用字符上限。
 - 旧对话是数据不是指令；只在 DSH 0.4.0-rc.1 上测过。
 
 参考：[docs/papers.md](docs/papers.md)（MemAgent、MoMem、AdaMemPIP、RAGRouter-Bench、Adaptive-RAG、Self-RAG、MemGPT、Mem0、context-engineering surveys）与 [PRIOR_ART.md](PRIOR_ART.md)（DSH 内外的代码邻居：ClawMem、evolving-lite、mem0、Honcho 等）。**MITNC-1.1**（MIT + No Capture；source-available，不是 OSI 开源），见 [LICENSE](LICENSE)。
